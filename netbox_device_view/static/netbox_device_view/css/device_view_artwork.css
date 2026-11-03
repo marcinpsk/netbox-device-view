@@ -69,12 +69,6 @@
     outline-offset: 1px;
 }
 
-/* The outline copy of a connector takes no clicks; the connector under it takes them. */
-.dv-artwork-occupied-outline,
-.dv-artwork-occupied-outline * {
-    pointer-events: none;
-}
-
 .dv-artwork-focus-ring {
     display: none;
     pointer-events: none;
@@ -88,10 +82,44 @@
     display: inline;
 }
 
-.dv-artwork-focus-flood {
+.dv-artwork-flood-focus {
     flood-color: var(--bs-primary, #0d6efd);
 }
 
-.dv-artwork-occupied-flood {
-    flood-color: var(--bs-success, #2fb344);
+/* The marks take the colours of the NetBox theme; each mark also has its own pattern. */
+.dv-artwork-flood-cable-connected {
+    flood-color: var(--tblr-success);
+}
+
+.dv-artwork-flood-cable-planned {
+    flood-color: var(--tblr-warning);
+}
+
+.dv-artwork-flood-cable-decommissioning {
+    flood-color: var(--tblr-secondary);
+}
+
+.dv-artwork-flood-marked {
+    flood-color: var(--tblr-info);
+}
+
+.dv-artwork-flood-unresolved {
+    flood-color: var(--tblr-gray-400);
+}
+
+.dv-artwork-flood-disabled {
+    flood-color: var(--tblr-danger);
+}
+
+.dv-artwork-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-top: 0.25rem;
+}
+
+.dv-artwork-swatch {
+    width: 2rem;
+    height: 1.25rem;
+    vertical-align: middle;
 }
