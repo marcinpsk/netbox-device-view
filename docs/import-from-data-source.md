@@ -146,10 +146,7 @@ If a file has the same layout as the device view, the result is **Unchanged**. T
 
 ## What the import checks
 
-- **Content:** YAML layouts must pass the [YAML layout](layout-yaml.md) validation. Each element of a view or a variant must be fully inside the canvas of its view. The import also rejects a YAML layout when:
-    - an element with another key covers a cell of a port in a view, or in a variant together with its view. A `spacer`, a `blank` or a `label` can be covered;
-    - the cells of a key do not make one rectangle in a view, or in a variant together with its view. Overlapping elements are the usual cause;
-    - a variant names a view that is not in `views`.
+- **Content:** YAML layouts must pass the [YAML layout validation](layout-yaml.md#validation), as for a save in the edit form or with the API.
 
     A new device view from a YAML layout gets the **SVG** render mode, and one from a CSS layout gets **CSS**. A YAML layout that replaces a device view keeps its render mode. The exception is a layout with variants and both a front and a rear view: it always gets **SVG**, because the CSS renderer does not show these variants.
 
