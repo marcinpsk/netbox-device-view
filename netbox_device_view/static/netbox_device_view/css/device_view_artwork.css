@@ -114,6 +114,10 @@
     flood-color: var(--tblr-info);
 }
 
+.dv-artwork-flood-several {
+    flood-color: var(--tblr-purple);
+}
+
 .dv-artwork-flood-unresolved {
     flood-color: var(--tblr-gray-400);
 }
