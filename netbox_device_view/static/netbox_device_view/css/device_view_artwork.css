@@ -112,12 +112,12 @@
 }
 
 /* A module without artwork: an outline of its bay with the name of its type. */
-.dv-artwork-schematic rect {
+.dv-artwork-outline rect {
     fill: var(--tblr-bg-surface-secondary);
     stroke: var(--tblr-secondary);
 }
 
-.dv-artwork-schematic text {
+.dv-artwork-outline text {
     fill: var(--tblr-body-color);
 }
 

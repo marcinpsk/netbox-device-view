@@ -259,9 +259,7 @@ class LinkTests(CompositionTestCase):
     def test_a_module_without_artwork_is_an_outline_with_its_name_and_link(self):
         group = self.group(self.front(), self.inventory.fan)
         [body] = group.findall(f"{{{SVG_NS}}}a")
-        self.assertEqual(
-            body.get("class"), "dv-artwork-module-body dv-artwork-schematic"
-        )
+        self.assertEqual(body.get("class"), "dv-artwork-module-body dv-artwork-outline")
         self.assertEqual(body.get("href"), self.inventory.fan.get_absolute_url())
         rect = body.find(f"{{{SVG_NS}}}rect")
         self.assertEqual(
@@ -362,7 +360,7 @@ class WarningTests(CompositionTestCase):
         for module in (self.inventory.nm1, self.inventory.nm2):
             body = self.group(front, module).find(f"{{{SVG_NS}}}a")
             self.assertEqual(
-                body.get("class"), "dv-artwork-module-body dv-artwork-schematic"
+                body.get("class"), "dv-artwork-module-body dv-artwork-outline"
             )
         self.assertEqual(
             [warning.split(":")[0] for warning in warnings(content)],
@@ -465,7 +463,7 @@ class DepthTests(CompositionTestCase):
         deepest = self.group(front, *chain)
         self.assertEqual(
             deepest.find(f"{{{SVG_NS}}}a").get("class"),
-            "dv-artwork-module-body dv-artwork-schematic",
+            "dv-artwork-module-body dv-artwork-outline",
         )
         self.assertIn(
             f"ACME LOOP in Sub: the module is more than {MAX_MODULE_DEPTH} modules"
