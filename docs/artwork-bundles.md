@@ -286,7 +286,7 @@ On activation, the plugin does these steps:
 A lock wait of 10 seconds or less does not stop the activation. The activation stops, and no association changes, in these cases:
 
 - The fingerprint, the blockers or your permissions differ from the review. The message is **The affected objects, the associations or your permissions changed after the review. Review the activation again.**
-- Another change of the affected objects runs at the same time, for example a first activation of the same type, or the activation and another change wait for each other (a deadlock). The message is **Another change of the affected objects ran at the same time. Review the activation again.**
+- Another change of the affected objects runs at the same time, for example a first activation of the same type. A PostgreSQL deadlock with another writer stops the activation in the same way. The message is **Another change of the affected objects ran at the same time. Review the activation again.**
 - Another change holds a lock on these objects for more than 10 seconds. The message tells you to try the activation again.
 - A saved association is outside the constraints of your add or change permission. NetBox checks these constraints on the saved row, so the review cannot show this case. The message names no object.
 
@@ -420,6 +420,8 @@ An activation in a branch writes the association to the branch schema and its ch
 ## Storage
 
 The plugin keeps the artwork files in NetBox media storage at `artwork/<xx>/<sha256>.<ext>`. Each file is written once. Identical files share one stored file. Each read checks the SHA-256 of the file. An import writes a missing or damaged file again.
+
+The plugin pages and the artwork API embed the artwork. They never load it from the NetBox media path.
 
 A NetBox system job, **Artwork blob cleanup**, runs daily. It removes stored files that no revision uses and that are older than one day.
 
