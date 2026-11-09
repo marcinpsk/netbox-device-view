@@ -308,8 +308,9 @@ def prepare_svg(member, device_view, user, cable_colors=False):
     }
     drawn = drawn_keys(layout, module_models)
     states = device_components(member, user)
-    cells, details = _svg_cells(states, cable_colors, f"dv-s{member.pk}", drawn)
-    svg = render_svg(layout, module_models=module_models, cells=cells)
+    prefix = f"dv-s{member.pk}"
+    cells, details = _svg_cells(states, cable_colors, prefix, drawn)
+    svg = render_svg(layout, module_models=module_models, cells=cells, id_prefix=prefix)
     return (svg, tuple(details)) if states else (None, ())
 
 
