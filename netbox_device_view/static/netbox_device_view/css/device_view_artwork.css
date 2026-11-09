@@ -111,6 +111,15 @@
     outline-offset: 1px;
 }
 
+/* The ring of a module body comes after the module artwork, so the artwork does not cover it. */
+.dv-artwork-module-body:focus-visible ~ .dv-artwork-focus-ring {
+    display: inline;
+}
+
+.dv-artwork-focus-frame {
+    stroke: var(--bs-primary, #0d6efd);
+}
+
 /* A module without artwork: an outline of its bay with the name of its type. */
 .dv-artwork-outline rect {
     fill: var(--tblr-bg-surface-secondary);
