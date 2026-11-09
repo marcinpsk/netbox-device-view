@@ -14,7 +14,11 @@ CSS = (
     / "netbox_device_view/static/netbox_device_view/css/device_view_artwork.css"
 )
 # The focusable SVG elements: each shows an outline and its .dv-artwork-focus-ring child or later sibling.
-SVG_CLASSES = ("dv-artwork-connector", "dv-artwork-module-body")
+SVG_CLASSES = (
+    "dv-artwork-connector",
+    "dv-artwork-module-body",
+    "dv-artwork-device-body",
+)
 # The focusable HTML elements: an outline shows in every browser.
 HTML_CLASSES = (
     "dv-artwork-viewport",
