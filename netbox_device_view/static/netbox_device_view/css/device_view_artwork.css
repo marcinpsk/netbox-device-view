@@ -99,6 +99,10 @@
     flood-color: var(--tblr-secondary);
 }
 
+.dv-artwork-flood-cable-other {
+    flood-color: var(--tblr-purple);
+}
+
 .dv-artwork-flood-marked {
     flood-color: var(--tblr-info);
 }
