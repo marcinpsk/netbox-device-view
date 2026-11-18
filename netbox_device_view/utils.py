@@ -35,7 +35,7 @@ from .details import Details, key_details
 from .layout import (
     LayoutParseError,
     get_css_for_device_view,
-    get_svg_for_device_view,
+    render_svg,
 )
 from .layout import (
     parse as parse_layout,
@@ -355,11 +355,14 @@ def prepare_svg(obj, user, cable_colors=False):
             modules[key] = member_modules
             states = device_components(member, user)
             module_models = {m.module_type.model for m in member_modules}
-            drawn = drawn_keys(parse_layout(device_view.yaml_layout), module_models)
-            cells, details = _svg_cells(states, cable_colors, f"dv-s{member.pk}", drawn)
-            svg = get_svg_for_device_view(
-                device_view, module_models=module_models, cells=cells
+            layout = parse_layout(device_view.yaml_layout)
+            cells, details = _svg_cells(
+                states,
+                cable_colors,
+                f"dv-s{member.pk}",
+                drawn_keys(layout, module_models),
             )
+            svg = render_svg(layout, module_models=module_models, cells=cells)
             if states:
                 svg_views[key] = (svg, details)
     except ObjectDoesNotExist:
