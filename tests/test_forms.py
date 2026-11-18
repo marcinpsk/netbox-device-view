@@ -10,7 +10,7 @@ indistinguishable from a normal space in the NetBox UI.
 import inspect
 from io import StringIO
 
-from dcim.models import DeviceType, Manufacturer
+from dcim.models import DeviceType, Manufacturer, ModuleType
 from django import forms as django_forms
 from django.core.management import call_command
 from django.test import TestCase
@@ -103,21 +103,35 @@ class CssToYamlCommandTests(TestCase):
         )
 
 
-def test_every_device_type_picker_names_the_manufacturer():
+def unnamed_manufacturer_pickers(model):
+    """Return the pickers of ``model`` that the plugin forms declare, and those without the manufacturer."""
     # Types of two manufacturers can have the same model name. A field that __init__ adds is not checked.
     pickers = [
-        (form.__name__, name, field)
+        (f"{form.__name__}.{name}", field)
         for form in vars(forms).values()
         if inspect.isclass(form)
         and issubclass(form, django_forms.BaseForm)
         and form.__module__ == forms.__name__
         for name, field in form.base_fields.items()
-        if isinstance(field, DynamicModelChoiceMixin)
-        and field.queryset.model is DeviceType
+        if isinstance(field, DynamicModelChoiceMixin) and field.queryset.model is model
     ]
+    return pickers, [
+        label
+        for label, field in pickers
+        if field.context.get("parent") != "manufacturer"
+    ]
+
+
+def test_every_device_type_picker_names_the_manufacturer():
+    pickers, unnamed = unnamed_manufacturer_pickers(DeviceType)
     assert pickers
-    for form, name, field in pickers:
-        assert field.context.get("parent") == "manufacturer", f"{form}.{name}"
+    assert not unnamed, unnamed
+
+
+def test_every_module_type_picker_names_the_manufacturer():
+    pickers, unnamed = unnamed_manufacturer_pickers(ModuleType)
+    assert pickers
+    assert not unnamed, unnamed
 
 
 def test_every_filter_form_restricts_its_object_choices():
