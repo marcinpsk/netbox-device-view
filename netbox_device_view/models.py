@@ -273,10 +273,17 @@ class Association(ChangeLoggedModel):
                 }
             )
 
+    @classmethod
+    def lock_scopes(cls, rows, using):
+        """Take the type lock of each association; return the types."""
+        hardware_types = [row.hardware_type for row in rows]
+        lock_types(hardware_types, using)
+        return hardware_types
+
     def delete(self, *args, **kwargs):
         # An activation holds the lock of each type of its dependency set until it commits.
         with write_transaction(type(self)) as using:
-            lock_types([self.hardware_type], using)
+            self.lock_scopes([self], using)
             return super().delete(*args, **kwargs)
 
 
@@ -384,6 +391,15 @@ def write_transaction(model):
         raise
 
 
+def read_locked(model, read):
+    """Lock the scope of the row that read() returns with ``model.lock_scopes``, then return the row of a second read()."""
+    [locked] = model.lock_scopes([read()], router.db_for_write(model))
+    row = read()
+    if row.hardware_type != locked:
+        raise AbortRequest(SCOPE_TYPE_CHANGED)
+    return row
+
+
 def share_rows(queryset, using) -> set[int]:
     """Lock the rows of a plain ``queryset`` FOR SHARE on ``using``, in primary key order; return their primary keys."""
     query = queryset.using(using).order_by("pk").values_list("pk").query
@@ -482,15 +498,6 @@ class ScopedRow:
         for row, hardware_type in zip(rows, hardware_types, strict=True):
             row._lock_scope(hardware_type)
         return hardware_types
-
-    @classmethod
-    def read_locked(cls, read):
-        """Lock the scope of the row that read() returns, then return the row of a second read()."""
-        [locked] = cls.lock_scopes([read()], router.db_for_write(cls))
-        row = read()
-        if row.hardware_type != locked:
-            raise AbortRequest(SCOPE_TYPE_CHANGED)
-        return row
 
     def lock_references(self):
         """Lock the rows that a saved row refers to, after the lock of the scope."""

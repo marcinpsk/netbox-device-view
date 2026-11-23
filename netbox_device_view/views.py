@@ -680,7 +680,59 @@ class AssociationView(generic.ObjectView):
         return {"previous_revision": previous, "rollback_url": rollback_url}
 
 
-class AssociationDeleteView(generic.ObjectDeleteView):
+class TypeLockedWriteMixin:
+    """Write a row that its writers change under the lock of its type: read the row again after that lock."""
+
+    def post(self, request, *args, **kwargs):
+        try:
+            with models.write_transaction(self.queryset.model):
+                return super().post(request, *args, **kwargs)
+        except AbortRequest as exc:
+            return self.rejected(request, exc, args, kwargs)
+
+    def rejected(self, request, exc, args, kwargs):
+        """Answer a write that its locks refused."""
+        messages.error(request, exc.message)
+        return redirect(self.get_return_url(request))
+
+    def read_row(self, **kwargs):
+        """Return the row of the URL; a view adds its access checks here, so they apply before the lock."""
+        return super().get_object(**kwargs)
+
+    def get_object(self, **kwargs):
+        # A new row has no URL arguments.
+        if self.request.method != "POST" or not kwargs:
+            return self.read_row(**kwargs)
+        # The read after the lock gives the constraints and the change record the current row.
+        return models.read_locked(self.queryset.model, lambda: self.read_row(**kwargs))
+
+
+class TypeLockedEditView(TypeLockedWriteMixin, generic.ObjectEditView):
+    def rejected(self, request, exc, args, kwargs):
+        """Show the submitted form again with the message, as NetBox does for an AbortRequest of the save."""
+        # The read has no lock: the transaction of the refused write has ended.
+        obj = self.alter_object(self.read_row(**kwargs), request, args, kwargs)
+        form = self.form(data=request.POST, files=request.FILES, instance=obj)
+        restrict_form_fields(form, request.user)
+        form.add_error(None, exc.message)
+        return render(
+            request,
+            self.template_name,
+            {
+                "model": self.queryset.model,
+                "object": obj,
+                "form": form,
+                "return_url": self.get_return_url(request, obj),
+                **self.get_extra_context(request, obj),
+            },
+        )
+
+
+class TypeLockedDeleteView(TypeLockedWriteMixin, generic.ObjectDeleteView):
+    pass
+
+
+class AssociationDeleteView(TypeLockedDeleteView):
     queryset = models.Association.objects.all()
 
 
@@ -736,58 +788,6 @@ class BindingOverrideView(generic.ObjectView):
             "scope_type": capfirst(field.verbose_name),
             "binding_labels": binding_labels(instance.bindings),
         }
-
-
-class TypeLockedWriteMixin:
-    """Write a row that its writers change under the lock of its type: read the row again after that lock."""
-
-    def post(self, request, *args, **kwargs):
-        try:
-            with models.write_transaction(self.queryset.model):
-                return super().post(request, *args, **kwargs)
-        except AbortRequest as exc:
-            return self.rejected(request, exc, args, kwargs)
-
-    def rejected(self, request, exc, args, kwargs):
-        """Answer a write that its locks refused."""
-        messages.error(request, exc.message)
-        return redirect(self.get_return_url(request))
-
-    def read_row(self, **kwargs):
-        """Return the row of the URL; a view adds its access checks here, so they apply before the lock."""
-        return super().get_object(**kwargs)
-
-    def get_object(self, **kwargs):
-        # A new row has no URL arguments.
-        if self.request.method != "POST" or not kwargs:
-            return self.read_row(**kwargs)
-        # The read after the lock gives the constraints and the change record the current row.
-        return self.queryset.model.read_locked(lambda: self.read_row(**kwargs))
-
-
-class TypeLockedEditView(TypeLockedWriteMixin, generic.ObjectEditView):
-    def rejected(self, request, exc, args, kwargs):
-        """Show the submitted form again with the message, as NetBox does for an AbortRequest of the save."""
-        # The read has no lock: the transaction of the refused write has ended.
-        obj = self.alter_object(self.read_row(**kwargs), request, args, kwargs)
-        form = self.form(data=request.POST, files=request.FILES, instance=obj)
-        restrict_form_fields(form, request.user)
-        form.add_error(None, exc.message)
-        return render(
-            request,
-            self.template_name,
-            {
-                "model": self.queryset.model,
-                "object": obj,
-                "form": form,
-                "return_url": self.get_return_url(request, obj),
-                **self.get_extra_context(request, obj),
-            },
-        )
-
-
-class TypeLockedDeleteView(TypeLockedWriteMixin, generic.ObjectDeleteView):
-    pass
 
 
 class BindingOverrideEditView(TypeLockedEditView):
@@ -886,8 +886,7 @@ class InstancePinEditView(generic.ObjectEditView):
         return obj
 
 
-class InstancePinDeleteView(generic.ObjectDeleteView):
-    # InstancePin.delete() takes the type lock.
+class InstancePinDeleteView(TypeLockedDeleteView):
     queryset = models.InstancePin.objects.select_related(*models.PIN_RELATIONS)
 
 
