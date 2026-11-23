@@ -221,7 +221,7 @@ class ScopedRowViewSet(NetBoxModelViewSet):
 
     def get_object_with_snapshot(self):
         # The read after the locks gives the constraints, the writer and the change record the current row.
-        return self.queryset.model.read_locked(self.read_row)
+        return models.read_locked(self.queryset.model, self.read_row)
 
     @contextmanager
     def lock_objects(self, queryset):
