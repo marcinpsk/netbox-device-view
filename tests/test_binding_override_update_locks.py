@@ -18,6 +18,8 @@ EDITED = [{"component": "interface", "name": "eth3"}]
 
 
 class OverrideUpdateTestCase(OverrideLockTestCase):
+    can_view_scope = True
+
     def setUp(self):
         super().setUp()
         grant(
@@ -27,7 +29,8 @@ class OverrideUpdateTestCase(OverrideLockTestCase):
             constraints={"device__status": "active"},
         )
         # The edit page shows an override only when the user can view its scope.
-        grant(self.user, Device, "view")
+        if self.can_view_scope:
+            grant(self.user, Device, "view")
 
     def page_edit(self):
         client = self.browser()
@@ -193,20 +196,13 @@ class LockOrderTests(OverrideUpdateTestCase):
         self.assert_reads_the_override_after_the_locks(self.api_bulk_patch())
 
 
-class HiddenScopeTests(OverrideLockTestCase):
-    """The user can change the override but cannot view its device."""
+class HiddenScopeTests(OverrideUpdateTestCase):
+    """The user can change the override but cannot view its device, and the device is busy."""
 
-    def setUp(self):
-        super().setUp()
-        grant(
-            self.user,
-            BindingOverride,
-            "change",
-            constraints={"device__status": "active"},
-        )
+    can_view_scope = False
 
-    def test_a_page_edit_of_a_hidden_scope_is_not_found_before_any_lock(self):
-        client = self.browser()
+    def send_while_busy(self, request):
+        """Send ``request`` while another connection holds the device; return the response and its SQL."""
         statements = []
 
         def record(execute, sql, params, many, context):
@@ -214,16 +210,38 @@ class HiddenScopeTests(OverrideLockTestCase):
             return execute(sql, params, many, context)
 
         with self.busy(self.device), connection.execute_wrapper(record):
-            response = client.post(
-                reverse(EDIT_URL, args=[self.override.pk]),
-                rows(("interface", "eth3"), initial=len(REPLACEMENT)),
-            )
+            response = request()
+        return response, statements
 
-        self.assertEqual(response.status_code, 404)
-        self.assertFalse(
-            [sql for sql in statements if "pg_advisory_xact_lock" in sql],
+    def assert_took_no_type_or_scope_lock(self, statements, bulk_locks=0):
+        # A bulk write takes the bulk lock first; it is not a type lock.
+        self.assertEqual(
+            len([sql for sql in statements if "pg_advisory_xact_lock" in sql]),
+            bulk_locks,
             "the request took a type lock",
         )
+        self.assertFalse([sql for sql in statements if "FOR NO KEY UPDATE" in sql])
+        self.assertEqual(self.stored_bindings(), REPLACEMENT)
+
+    def test_a_page_edit_of_a_hidden_scope_is_not_found_before_any_lock(self):
+        response, statements = self.send_while_busy(self.page_edit())
+
+        self.assertEqual(response.status_code, 404)
+        self.assert_took_no_type_or_scope_lock(statements)
+
+    def assert_rejects_the_scope_before_any_lock(self, request, bulk_locks=0):
+        response, statements = self.send_while_busy(request)
+
         self.assertEqual(
-            BindingOverride.objects.get(pk=self.override.pk).bindings, REPLACEMENT
+            (response.status_code, response.json()),
+            (400, {"device": ["Select a device that you can view."]}),
+        )
+        self.assert_took_no_type_or_scope_lock(statements, bulk_locks)
+
+    def test_an_api_patch_of_a_hidden_scope_is_rejected_before_any_lock(self):
+        self.assert_rejects_the_scope_before_any_lock(self.api_patch(bindings=EDITED))
+
+    def test_an_api_bulk_patch_of_a_hidden_scope_is_rejected_before_any_lock(self):
+        self.assert_rejects_the_scope_before_any_lock(
+            self.api_bulk_patch(bindings=EDITED), bulk_locks=1
         )
