@@ -8,6 +8,7 @@ from django.contrib.messages import get_messages
 from django.urls import reverse
 from users.models import User
 
+from netbox_device_view.api.views import BULK_ERRORS_PER_OBJECT
 from netbox_device_view.artwork.importing import import_bundle
 from netbox_device_view.models import (
     ROW_CHANGED,
@@ -278,6 +279,16 @@ class HiddenScopeTests(PinUpdateTestCase):
         )
 
     def test_an_api_bulk_patch_of_a_hidden_device_is_rejected_before_any_lock(self):
-        self.assert_rejects_the_device_before_any_lock(
-            self.api_bulk_patch(revision=self.r.pk), bulk_locks=1
+        response, statements = self.send_while_busy(
+            self.api_bulk_patch(revision=self.r.pk)
         )
+
+        error = {"device": ["Select a device that you can view."]}
+        self.assertEqual(response.status_code, 400, response.content[:800])
+        if BULK_ERRORS_PER_OBJECT:
+            self.assertEqual(
+                response.json()["errors"], [{"id": self.pin.pk, "errors": error}]
+            )
+        else:
+            self.assertEqual(response.json(), error)
+        self.assert_took_no_type_or_scope_lock(statements, bulk_locks=1)
