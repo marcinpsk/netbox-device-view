@@ -1,11 +1,12 @@
 """A change of a binding override reads the override again after the type lock and the scope lock."""
 
 from core.models import ObjectChange, ObjectType
-from dcim.models import Device
+from dcim.models import Device, DeviceType
 from django.contrib.messages import get_messages
 from django.db import connection
 from django.urls import reverse
 
+from netbox_device_view.artwork.type_lock import _BULK_LOCK, _LOCK_CLASSES
 from netbox_device_view.models import (
     OVERRIDE_CHANGED,
     SCOPE_TYPE_CHANGED,
@@ -178,46 +179,63 @@ class LockOrderTests(OverrideUpdateTestCase):
     """The constrained read that gives the snapshot comes after the scope lock."""
 
     def statements(self, request):
-        """Send ``request`` and return its response and the SQL of its queries."""
+        """Send ``request`` and return its response and the SQL and parameters of its queries."""
         statements = []
 
         def record(execute, sql, params, many, context):
-            statements.append(sql)
+            statements.append((sql, list(params or ())))
             return execute(sql, params, many, context)
 
         with connection.execute_wrapper(record):
             response = request()
         return response, statements
 
-    def assert_reads_the_override_after_the_locks(self, request):
+    def assert_reads_the_override_after_the_locks(self, request, bulk=False):
         response, statements = self.statements(request)
 
         self.assertLess(response.status_code, 400, response.content[:800])
+        type_key = [_LOCK_CLASSES[DeviceType], self.device_type.pk]
         markers = {
-            "type lock": ("pg_advisory_xact_lock",),
-            "scope lock": ('FROM "dcim_device"', "FOR NO KEY UPDATE"),
-            "update": ('UPDATE "netbox_device_view_bindingoverride"',),
+            "type lock": lambda sql, params: "pg_advisory_xact_lock" in sql
+            and params == type_key,
+            "scope lock": lambda sql, params: 'FROM "dcim_device"' in sql
+            and "FOR NO KEY UPDATE" in sql,
+            "constrained read": lambda sql, params: sql.startswith("SELECT")
+            and 'FROM "netbox_device_view_bindingoverride"' in sql
+            and '"status" = %s' in sql,
+            "update": lambda sql, params: sql.startswith(
+                'UPDATE "netbox_device_view_bindingoverride"'
+            ),
         }
+        if bulk:
+            markers = {
+                "bulk lock": lambda sql, params: "pg_advisory_xact_lock" in sql
+                and params == list(_BULK_LOCK),
+                **markers,
+            }
         first = {
             name: next(
-                i
-                for i, sql in enumerate(statements)
-                if all(marker in sql for marker in parts)
+                (
+                    i
+                    for i, (sql, params) in enumerate(statements)
+                    if matches(sql, params)
+                ),
+                None,
             )
-            for name, parts in markers.items()
+            for name, matches in markers.items()
         }
-        constrained_reads = [
-            i
-            for i, sql in enumerate(statements)
-            if sql.startswith("SELECT")
-            and 'FROM "netbox_device_view_bindingoverride"' in sql
-            and '"status" = %s' in sql
-        ]
-        self.assertLess(first["type lock"], first["scope lock"])
-        self.assertTrue(
-            any(first["scope lock"] < i < first["update"] for i in constrained_reads),
-            "no constrained read of the override between the scope lock and the update",
+        self.assertIsNotNone(first["scope lock"], "no scope lock")
+        # The snapshot read is the first constrained read after the scope lock.
+        first["constrained read"] = next(
+            (
+                i
+                for i, (sql, params) in enumerate(statements)
+                if i > first["scope lock"] and markers["constrained read"](sql, params)
+            ),
+            None,
         )
+        self.assertNotIn(None, first.values(), first)
+        self.assertEqual(sorted(first, key=first.get), list(markers), first)
 
     def test_a_page_edit_reads_the_override_after_the_locks(self):
         self.assert_reads_the_override_after_the_locks(self.page_edit())
@@ -226,7 +244,7 @@ class LockOrderTests(OverrideUpdateTestCase):
         self.assert_reads_the_override_after_the_locks(self.api_patch())
 
     def test_an_api_bulk_patch_reads_the_override_after_the_locks(self):
-        self.assert_reads_the_override_after_the_locks(self.api_bulk_patch())
+        self.assert_reads_the_override_after_the_locks(self.api_bulk_patch(), bulk=True)
 
 
 class HiddenScopeTests(OverrideUpdateTestCase):
