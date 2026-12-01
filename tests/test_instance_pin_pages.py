@@ -33,31 +33,45 @@ REVISION_DELETE_URL = "plugins:netbox_device_view:definitionrevision_delete"
 ONE_INSTANCE = "Select one device or one installed module."
 
 
-def lock_and_read_order(request):
-    """Run ``request``; return the indexes of the device row lock and of the last constrained pin read."""
+def _constrained_pin_read(sql):
+    return (
+        sql.startswith("SELECT")
+        and '"netbox_device_view_instancepin"' in sql
+        and " WHERE " in sql
+        # The constraint filters in a subquery with an alias; a select of the column does not count.
+        and '."status" = %s' in sql.split(" WHERE ", 1)[1]
+    )
+
+
+def assert_reads_between_lock_and_delete(test, request, pin):
+    """Run ``request``; assert a constrained pin read after the device row lock and before the delete of ``pin``; return the response."""
     statements = []
 
     def record(execute, sql, params, many, context):
-        statements.append(sql)
+        statements.append((sql, params))
         return execute(sql, params, many, context)
 
     with connection.execute_wrapper(record):
         response = request()
     device_lock = next(
         i
-        for i, sql in enumerate(statements)
+        for i, (sql, _params) in enumerate(statements)
         if sql.startswith('SELECT "dcim_device"') and "NOWAIT" in sql
     )
-    pin_read = max(
+    [delete, *_later] = [
         i
-        for i, sql in enumerate(statements)
-        if sql.startswith("SELECT")
-        and '"netbox_device_view_instancepin"' in sql
-        and " WHERE " in sql
-        # The constraint filters in a subquery with an alias; a select of the column does not count.
-        and '."status" = %s' in sql.split(" WHERE ", 1)[1]
+        for i, (sql, params) in enumerate(statements)
+        if sql.startswith('DELETE FROM "netbox_device_view_instancepin"')
+        and pin.pk in params
+    ]
+    test.assertTrue(
+        any(
+            _constrained_pin_read(sql)
+            for sql, _params in statements[device_lock + 1 : delete]
+        ),
+        "no constrained pin read after the device lock and before the pin delete",
     )
-    return response, device_lock, pin_read
+    return response
 
 
 class PinPageTestCase(ActivationTestCase):
@@ -295,15 +309,16 @@ class ChangeAndRemoveTests(PinPageTestCase):
             self.user, InstancePin, "delete", constraints={"device__status": "active"}
         )
 
-        response, device_lock, pin_read = lock_and_read_order(
+        response = assert_reads_between_lock_and_delete(
+            self,
             lambda: self.client.post(
                 reverse(DELETE_URL, args=[self.pin.pk]), {"confirm": True}
-            )
+            ),
+            self.pin,
         )
 
         self.assertEqual(response.status_code, 302)
         self.assertFalse(InstancePin.objects.exists())
-        self.assertLess(device_lock, pin_read)
 
     def test_bulk_delete_removes_the_selected_pins(self):
         grant(self.user, InstancePin, "delete")
