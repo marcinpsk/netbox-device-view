@@ -243,7 +243,7 @@ class PlacedModule:
     prefix: str
     # The connectors of its artwork, or of its schematic: one for each component.
     connectors: tuple[Connector, ...]
-    # The connectors of its revision, also when it shows as a schematic; none without a revision.
+    # The connectors of its revision, also when it shows as a schematic; none without a revision, or when its placement draws no artwork.
     revision_connectors: tuple[Connector, ...]
     # The ids of the module face or schematic that the group draws, without the prefix.
     ids: frozenset[str]
@@ -759,6 +759,21 @@ class _Composer:
             group = self.module_group(rect, inner.part_id, bay, slot)
             element_id = inner.part_id
             absolute = transform_rect(scope.matrix, bay)
+            if revision is not None:
+                current = self.current_revision(module, revision)
+                if current != revision:
+                    revision = current
+                    artwork_connectors = connectors = (
+                        () if revision is None else self.connectors(revision, module)
+                    )
+            # The damage shows also when the placement keeps the module a schematic, so the review sees it.
+            damaged = revision is not None and self.face_data(revision) is None
+            if damaged:
+                warn(
+                    WarningCode.DAMAGED_ARTWORK,
+                    f"a stored file of the active {revision.definition.key} revision is"
+                    " missing or does not match its digest. Import the revision again.",
+                )
             if not _finite(*vars(absolute).values()):
                 warn(
                     WarningCode.NOT_FINITE,
@@ -771,30 +786,23 @@ class _Composer:
                     f"the module is more than {MAX_MODULE_DEPTH} modules deep, so it"
                     " shows as a schematic, and the modules in it do not show.",
                 )
-            elif revision is not None:
-                current = self.current_revision(module, revision)
-                if current != revision:
-                    revision = current
-                    artwork_connectors = connectors = (
-                        () if revision is None else self.connectors(revision, module)
-                    )
-                drawn = (
-                    None
-                    if revision is None
-                    else self.artwork(
-                        group,
-                        bay,
-                        rotate,
-                        revision,
-                        artwork_connectors,
-                        inner,
-                        key,
-                        warn,
-                        slot,
-                    )
+            elif revision is not None and not damaged:
+                drawn = self.artwork(
+                    group,
+                    bay,
+                    rotate,
+                    revision,
+                    artwork_connectors,
+                    inner,
+                    key,
+                    warn,
+                    slot,
                 )
                 if drawn is not None:
                     representation, (prefix, ids) = ARTWORK, drawn
+            if absolute is None or inner.depth > MAX_MODULE_DEPTH:
+                # The placement draws no artwork, so the review compares no bindings of the revision.
+                artwork_connectors = ()
             if representation == SCHEMATIC:
                 prefix, ids, connectors = self.schematic(
                     group, bay, module, scope, inner
@@ -850,15 +858,8 @@ class _Composer:
     def artwork(
         self, group, bay, rotate, revision, connectors, scope, key, warn, slot=False
     ):
-        """Draw the artwork of the module of ``scope`` into ``group``; return (prefix, ids), or None when it cannot."""
+        """Draw the healthy artwork of the module of ``scope`` into ``group``; return (prefix, ids), or None when it cannot."""
         data = self.face_data(revision)
-        if data is None:
-            warn(
-                WarningCode.DAMAGED_ARTWORK,
-                f"a stored file of the active {revision.definition.key} revision is"
-                " missing or does not match its digest. Import the revision again.",
-            )
-            return None
         [face] = revision.face_names
         prefix = f"{scope.part_id}-{face}-"
         child, elements = _parse_face(data[face], prefix)
