@@ -213,7 +213,7 @@ The list has each bay in drawing order: a bay of a parent before the bays of its
 |---|---|
 | `size_mismatch` | The width or the height of the turned module face and the bay differ by more than 1 mm. The module still shows. |
 | `placement_not_finite` | The bay rect, or the placement that the plugin computes from it, is not a finite number. When the bay rect is finite, the module shows as a schematic. Otherwise it is not drawn. |
-| `damaged_artwork` | A stored file of the active revision of the module type is missing or does not match its digest. The module shows as a schematic. |
+| `damaged_artwork` | A stored file of the selected revision of the module (its pin, else the active revision of its type) is missing or does not match its digest. The module shows as a schematic. |
 | `too_deep` | The module is more than 8 modules deep on its placement path. The module shows as a schematic without its slots. |
 | `duplicate_bay` | Two or more bays of the parent name the module bay of the module after `{module}` resolves. The module shows only in the first bay key. |
 

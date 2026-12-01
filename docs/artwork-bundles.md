@@ -294,10 +294,10 @@ The plugin places the module face in the bay at true scale:
 
 The module draws as its own file does: it does not take the presentation attributes, opacity or clip of the groups of the parent artwork. Only `font-family` passes from the parent, because its initial value depends on the browser. Set the font of module text in the module artwork.
 
-Each installed module uses its [pin](#instance-pins), else the active revision of its own module type. The revision of the device does not select the revisions of its modules. Two modules of one type in two bays have their own ids, links and connector states.
+Each installed module uses the revision of its [pin](#instance-pins), else the active revision of its own module type: the selected revision of the module. The revision of the device does not select the revisions of its modules. Two modules of one type in two bays have their own ids, links and connector states.
 
 - A click on the body of a module opens the module. A click on one of its connectors opens the component, or the details, as for a connector of the device. The details name the module.
-- A module type without active artwork shows as a schematic. The plugin generates it at the size of the bay, and does not turn it, so its labels stay readable. The schematic shows the model of the type, a box for each component of the module that you can view, by type and in NetBox name order, and a slot for each module bay of the module. Each component box has the links, marks and details of a connector. A click on the rest of the schematic opens the module.
+- A module without a selected revision shows as a schematic: it has no pin, and its module type has no active artwork. A module with a valid pin shows the pinned artwork also when its type has no active artwork. The plugin generates the schematic at the size of the bay, and does not turn it, so its labels stay readable. The schematic shows the model of the type, a box for each component of the module that you can view, by type and in NetBox name order, and a slot for each module bay of the module. Each component box has the links, marks and details of a connector. A click on the rest of the schematic opens the module.
 - A slot of a schematic shows its installed module: the module artwork scaled to fit the slot, or its own schematic.
 - A bay or a slot without a recorded module shows **not recorded**: NetBox has no module in it. The plugin does not know if the slot is empty. A cable on a port never adds a module to the view.
 - A module that you cannot view, or a module bay of a device definition that you cannot view, shows as **not recorded** too. A module bay of a schematic that you cannot view has no slot.
@@ -306,7 +306,7 @@ A list below the face shows these warnings:
 
 - The width or the height of the turned module face and the bay differ by more than 1 mm. The module still shows. Correct the bay rect or the `viewBox`.
 - A value of the bay rect, or of the placement that the plugin computes from it, is not a finite number. The module shows as a schematic when the bay rect is finite. Otherwise it does not show.
-- A stored file of the active revision of the module type is missing or does not match its digest. The module shows as a schematic. Import the revision again.
+- A stored file of the selected revision of the module (its pin, else the active revision of its type) is missing or does not match its digest. The module shows as a schematic. Import that revision again.
 - A module is more than 8 modules deep: for example the ninth module in a chain of modules in bays of modules. It shows as a schematic without its slots, so the modules in it do not show. The limit keeps the page below the nesting depth that browsers parse.
 - Two bays of a module definition name one module bay after `{module}` resolves, for example `Slot {module}` and `Slot 1` in a module at position 1. The module shows only in the first bay key, in sort order. The import cannot find this, because the names differ before NetBox resolves them.
 
