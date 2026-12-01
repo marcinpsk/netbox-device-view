@@ -619,7 +619,7 @@ class AtomicityTests(ReviewTestCase):
             self.user, Association, "change", constraints={"revision": self.revision.pk}
         )
 
-        self.assertEqual(self.client.post(url, {"token": token}).status_code, 403)
+        self.assertDeniedLate(self.client.post(url, {"token": token}))
 
         self.association.refresh_from_db()
         self.assertEqual(self.association.revision, self.revision)

@@ -11,7 +11,6 @@ from core.choices import ObjectChangeActionChoices
 from core.models import ObjectChange, ObjectType
 from dcim.models import Device, DeviceType, Module, ModuleBay, ModuleType
 from django.core import signing
-from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, OperationalError, router
 from django.db.models import BooleanField, ExpressionWrapper, Q
 from django.utils.text import capfirst
@@ -66,6 +65,10 @@ CHANGED = _(
 CONCURRENT = _(
     "Another change of the affected objects ran at the same time. Review the"
     " activation again."
+)
+# The message names no object: the user may not view the saved association.
+NOT_PERMITTED = _(
+    "Your permissions do not cover an association that the activation saves."
 )
 NOT_VIEWABLE = _("Select a type and a revision that you can view.")
 NEEDS_ADD = _("A first activation needs the add permission on artwork associations.")
@@ -281,9 +284,9 @@ def build(user, pairs) -> Review:
 def apply(user, token) -> list[Association]:
     """Activate the reviewed selection of ``token`` in one transaction; return the changed associations.
 
-    Raise ActivationRejected when the review is not valid any more, and
-    PermissionDenied when the permissions of ``user`` do not cover a saved
-    association. Nothing changes then.
+    Raise ActivationRejected when the review is not valid any more, or when
+    the permissions of ``user`` do not cover a saved association. Nothing
+    changes then.
     """
     pairs, fingerprint = _load(user, token)
     try:
@@ -408,7 +411,7 @@ def _write(user, target) -> Association | None:
     if not (
         Association.objects.restrict(user, action).filter(pk=association.pk).exists()
     ):
-        raise PermissionDenied
+        raise ActivationRejected(NOT_PERMITTED)
     return association
 
 

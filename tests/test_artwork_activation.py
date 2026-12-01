@@ -13,6 +13,7 @@ from django.contrib.messages import get_messages
 from django.db import connection, transaction
 from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
+from django.utils.html import escape
 from users.constants import TOKEN_PREFIX
 from users.models import ObjectPermission, Token, User
 
@@ -74,6 +75,14 @@ class ActivationTestCase(ArtworkTestCase):
         return self.client.get(
             review_url(*(pairs or [(self.revision, self.device_type)]), **params)
         )
+
+    def assertDeniedLate(self, response):
+        """Assert that the saved-row permission check rejected the activation, with the controls of a rejection."""
+        self.assertContains(response, review.NOT_PERMITTED, status_code=409)
+        self.assertContains(response, "No association changed.", status_code=409)
+        review_again = escape(response.wsgi_request.get_full_path())
+        self.assertContains(response, f'<a href="{review_again}"', status_code=409)
+        self.assertContains(response, f'<a href="{reverse(LIST_URL)}"', status_code=409)
 
     def post(self, revision=None, device_type=None, **params):
         """Review one pair and activate it; return the response of the activation."""
@@ -197,15 +206,22 @@ class ActivationTests(ActivationTestCase):
             self.user, Association, "change", constraints={"revision": self.revision.pk}
         )
 
-        self.assertEqual(self.post(newer).status_code, 403)
+        self.assertDeniedLate(self.post(newer))
 
         self.assertEqual(Association.objects.get().revision, self.revision)
+        # The rollback also removes the change record of the denied save.
+        self.assertEqual(
+            ObjectChange.objects.filter(
+                changed_object_type=ObjectType.objects.get_for_model(Association)
+            ).count(),
+            1,
+        )
 
     def test_permission_constraints_apply_to_the_activated_type(self):
         grant(
             self.user, Association, "add", constraints={"device_type__model": "Other"}
         )
-        self.assertEqual(self.post().status_code, 403)
+        self.assertDeniedLate(self.post())
         self.assertFalse(Association.objects.exists())
 
     def test_a_device_type_that_the_user_cannot_view_is_rejected(self):
