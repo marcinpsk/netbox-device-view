@@ -616,13 +616,16 @@ class TypeLockedWriteMixin:
             messages.error(request, exc.message)
             return redirect(self.get_return_url(request))
 
+    def read_row(self, **kwargs):
+        """Return the row of the URL; a view adds its access checks here, so they apply before the lock."""
+        return super().get_object(**kwargs)
+
     def get_object(self, **kwargs):
-        read = super().get_object
         # A new row has no URL arguments.
         if self.request.method != "POST" or not kwargs:
-            return read(**kwargs)
+            return self.read_row(**kwargs)
         # The read after the lock gives the constraints and the change record the current row.
-        return self.queryset.model.read_locked(lambda: read(**kwargs))
+        return self.queryset.model.read_locked(lambda: self.read_row(**kwargs))
 
 
 class TypeLockedEditView(TypeLockedWriteMixin, generic.ObjectEditView):
@@ -638,8 +641,8 @@ class BindingOverrideEditView(TypeLockedEditView):
     form = forms.BindingOverrideForm
     template_name = "netbox_device_view/bindingoverride_edit.html"
 
-    def get_object(self, **kwargs):
-        obj = super().get_object(**kwargs)
+    def read_row(self, **kwargs):
+        obj = super().read_row(**kwargs)
         # The checks of an override name its scope, so a hidden scope hides the override.
         if obj.pk and not overrides.can_view_scope(self.request.user, obj.scope):
             raise Http404
