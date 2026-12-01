@@ -3,7 +3,7 @@
 import io
 from unittest.mock import patch
 
-from dcim.models import Device, VirtualChassis
+from dcim.models import Device, PowerPort, VirtualChassis
 from django.core.files.storage import default_storage
 from django.urls import reverse
 from lxml import etree
@@ -342,6 +342,9 @@ class ModulePinTests(ModuleApiTestCase):
     def test_a_pin_of_another_definition_binds_with_the_overrides_of_that_key(self):
         inventory = self.inventory
         psu = inventory.revisions["acme/psu-1"]
+        fan_power = PowerPort.objects.create(
+            device=inventory.device, module=inventory.fan, name="Fan power"
+        )
         # The fan type has no artwork; its pin selects the artwork of another key.
         InstancePin.objects.create(module=inventory.fan, revision=psu)
         BindingOverride.objects.create(
@@ -357,5 +360,6 @@ class ModulePinTests(ModuleApiTestCase):
         self.assertEqual(fan["artwork"]["definition_key"], "acme/psu-1")
         [inlet] = fan["connectors"]
         self.assertEqual(
-            [binding["name"] for binding in inlet["bindings"]], ["Fan power"]
+            [(b["name"], b["status"], b["object_id"]) for b in inlet["bindings"]],
+            [("Fan power", "found", fan_power.pk)],
         )
