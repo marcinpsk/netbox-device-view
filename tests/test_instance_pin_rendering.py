@@ -280,6 +280,22 @@ class ModulePinTests(ModuleApiTestCase):
             ("artwork", inventory.revisions["acme/psu-1"].pk, []),
         )
 
+    def test_the_damage_warning_of_a_pinned_module_names_the_revision_that_it_uses(
+        self,
+    ):
+        inventory = self.inventory
+        InstancePin.objects.create(module=inventory.nm1, revision=self.variant)
+        default_storage.delete(self.variant.files.get(path="installed.svg").blob.name)
+
+        with self.assertLogs("netbox_device_view.artwork.render", "WARNING"):
+            nm1 = self.modules()[inventory.nm1.pk]
+
+        [warning] = nm1["warnings"]
+        self.assertEqual(warning["code"], "damaged_artwork")
+        # The active revision of the type is healthy: only the pinned revision needs an import.
+        self.assertIn("acme/nm-2x revision that the module uses", warning["message"])
+        self.assertNotIn("active", warning["message"])
+
     def test_a_cached_damage_does_not_hide_the_new_revision_of_another_module(self):
         inventory = self.inventory
         InstancePin.objects.create(module=inventory.nm1, revision=self.variant)
