@@ -233,8 +233,9 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
             )
         )
         rows = list(objects.filter(pk__in=locked))
-        # NetBox checks for missing ids before the locks; a row can go while the request waits.
-        if len(rows) != len(locked):
+        # NetBox checks for missing ids before the locks; NetBox 4.5 and 4.6 key update_data by the raw id.
+        requested = {model._meta.pk.to_python(pk) for pk in update_data}
+        if {row.pk for row in rows} != requested:
             raise AbortRequest(models.OVERRIDE_CHANGED)
         if any(row.hardware_type != locked[row.pk] for row in rows):
             raise AbortRequest(models.SCOPE_TYPE_CHANGED)

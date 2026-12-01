@@ -1,5 +1,7 @@
 """A change of a binding override reads the override again after the type lock and the scope lock."""
 
+import threading
+
 from core.models import ObjectChange, ObjectType
 from dcim.models import Device, DeviceType
 from django.contrib.messages import get_messages
@@ -145,8 +147,9 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
     def test_an_api_bulk_patch_stops_when_the_device_type_changes(self):
         self.assert_stops_when_the_device_type_changes(self.api_bulk_patch())
 
-    def test_an_api_bulk_patch_stops_when_an_override_is_deleted(self):
-        other = BindingOverride.objects.create(
+    def other_override(self):
+        """Return a second override, on a second device of the same type."""
+        return BindingOverride.objects.create(
             device=Device.objects.create(
                 name="sw2",
                 device_type=self.device_type,
@@ -158,21 +161,66 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
             connector_key="con-eth1",
             bindings=REPLACEMENT,
         )
-        client = self.api()
 
-        response = self.write_while_locked(
-            lambda: client.patch(
-                reverse(API_LIST),
-                [{"id": pk, "bindings": EDITED} for pk in (self.override.pk, other.pk)],
-                format="json",
-            ),
-            lambda: BindingOverride.objects.filter(pk=self.override.pk).delete(),
+    def api_bulk_patch_of(self, *overrides):
+        client = self.api()
+        return lambda: client.patch(
+            reverse(API_LIST),
+            [{"id": o.pk, "bindings": EDITED} for o in overrides],
+            format="json",
         )
 
+    def delete_the_override(self):
+        BindingOverride.objects.filter(pk=self.override.pk).delete()
+
+    def assert_stops_and_keeps(self, response, other):
         self.assertEqual(response.status_code, 400, response.content[:800])
         self.assertEqual(response.json(), {"detail": str(OVERRIDE_CHANGED)})
         self.assertEqual(BindingOverride.objects.get(pk=other.pk).bindings, REPLACEMENT)
         self.assertFalse(self.recorded_changes().exists())
+
+    def test_an_api_bulk_patch_stops_when_an_override_is_deleted(self):
+        other = self.other_override()
+
+        response = self.write_while_locked(
+            self.api_bulk_patch_of(self.override, other), self.delete_the_override
+        )
+
+        self.assert_stops_and_keeps(response, other)
+
+    def test_an_api_bulk_patch_stops_when_an_override_is_deleted_before_the_locks(
+        self,
+    ):
+        other = self.other_override()
+        bulk_locked = False
+
+        def delete_at_the_first_read(execute, sql, params, many, context):
+            nonlocal bulk_locked
+            if "pg_advisory_xact_lock" in sql and list(params) == list(_BULK_LOCK):
+                bulk_locked = True
+            # NetBox 4.7 reads only the ids before this read; the first full read follows.
+            elif (
+                bulk_locked
+                and sql.startswith("SELECT")
+                and '"netbox_device_view_bindingoverride"."bindings"' in sql
+            ):
+                bulk_locked = False
+                thread = threading.Thread(target=self.commit_in_another_connection)
+                thread.start()
+                thread.join(30)
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(delete_at_the_first_read):
+            response = self.api_bulk_patch_of(self.override, other)()
+
+        self.assertFalse(BindingOverride.objects.filter(pk=self.override.pk).exists())
+        self.assert_stops_and_keeps(response, other)
+
+    def commit_in_another_connection(self):
+        try:
+            self.delete_the_override()
+        finally:
+            connection.close()
 
 
 class LockOrderTests(OverrideUpdateTestCase):

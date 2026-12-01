@@ -317,7 +317,7 @@ ONE_SCOPE = _(
 SCOPE_BUSY = _("Another change of the scope runs at the same time. Try again.")
 SCOPE_TYPE_CHANGED = _("The type of the scope changed. Try again.")
 OVERRIDE_CHANGED = _(
-    "An override of the request changed while the request waited. Try again."
+    "An override that the request names is gone or changed. Check the request and try again."
 )
 
 
