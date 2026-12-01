@@ -605,21 +605,8 @@ class BindingOverrideView(generic.ObjectView):
         }
 
 
-class BindingOverrideEditView(generic.ObjectEditView):
-    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
-    form = forms.BindingOverrideForm
-    template_name = "netbox_device_view/bindingoverride_edit.html"
-
-    def get_object(self, **kwargs):
-        obj = super().get_object(**kwargs)
-        # The checks of an override name its scope, so a hidden scope hides the override.
-        if obj.pk and not overrides.can_view_scope(self.request.user, obj.scope):
-            raise Http404
-        return obj
-
-
-class TypeLockedDeleteView(generic.ObjectDeleteView):
-    """Delete a row that its writers change under the lock of its type: read the row again after that lock."""
+class TypeLockedWriteMixin:
+    """Write a row that its writers change under the lock of its type: read the row again after that lock."""
 
     def post(self, request, *args, **kwargs):
         try:
@@ -630,16 +617,33 @@ class TypeLockedDeleteView(generic.ObjectDeleteView):
             return redirect(self.get_return_url(request))
 
     def get_object(self, **kwargs):
-        if self.request.method != "POST":
-            return super().get_object(**kwargs)
-        # The read after the lock gives the delete constraints and the change record the current row.
-        [locked] = self.queryset.model.lock_scopes(
-            [super().get_object(**kwargs)], router.db_for_write(self.queryset.model)
-        )
-        row = super().get_object(**kwargs)
-        if row.hardware_type != locked:
-            raise AbortRequest(models.SCOPE_TYPE_CHANGED)
-        return row
+        read = super().get_object
+        # A new row has no URL arguments.
+        if self.request.method != "POST" or not kwargs:
+            return read(**kwargs)
+        # The read after the lock gives the constraints and the change record the current row.
+        return self.queryset.model.read_locked(lambda: read(**kwargs))
+
+
+class TypeLockedEditView(TypeLockedWriteMixin, generic.ObjectEditView):
+    pass
+
+
+class TypeLockedDeleteView(TypeLockedWriteMixin, generic.ObjectDeleteView):
+    pass
+
+
+class BindingOverrideEditView(TypeLockedEditView):
+    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
+    form = forms.BindingOverrideForm
+    template_name = "netbox_device_view/bindingoverride_edit.html"
+
+    def get_object(self, **kwargs):
+        obj = super().get_object(**kwargs)
+        # The checks of an override name its scope, so a hidden scope hides the override.
+        if obj.pk and not overrides.can_view_scope(self.request.user, obj.scope):
+            raise Http404
+        return obj
 
 
 class BindingOverrideDeleteView(TypeLockedDeleteView):
