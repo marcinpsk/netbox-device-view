@@ -191,3 +191,39 @@ class LockOrderTests(OverrideUpdateTestCase):
 
     def test_an_api_bulk_patch_reads_the_override_after_the_locks(self):
         self.assert_reads_the_override_after_the_locks(self.api_bulk_patch())
+
+
+class HiddenScopeTests(OverrideLockTestCase):
+    """The user can change the override but cannot view its device."""
+
+    def setUp(self):
+        super().setUp()
+        grant(
+            self.user,
+            BindingOverride,
+            "change",
+            constraints={"device__status": "active"},
+        )
+
+    def test_a_page_edit_of_a_hidden_scope_is_not_found_before_any_lock(self):
+        client = self.browser()
+        statements = []
+
+        def record(execute, sql, params, many, context):
+            statements.append(sql)
+            return execute(sql, params, many, context)
+
+        with self.busy(self.device), connection.execute_wrapper(record):
+            response = client.post(
+                reverse(EDIT_URL, args=[self.override.pk]),
+                rows(("interface", "eth3"), initial=len(REPLACEMENT)),
+            )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(
+            [sql for sql in statements if "pg_advisory_xact_lock" in sql],
+            "the request took a type lock",
+        )
+        self.assertEqual(
+            BindingOverride.objects.get(pk=self.override.pk).bindings, REPLACEMENT
+        )

@@ -157,6 +157,47 @@ class OverrideLockTestCase(TransactionTestCase):
     def change_the_device_type(self):
         Device.objects.filter(pk=self.device.pk).update(device_type=self.other_type)
 
+    @contextmanager
+    def held(self, lock):
+        """Run ``lock`` in a transaction of another connection, and hold that transaction."""
+        holding, release = threading.Event(), threading.Event()
+
+        def run():
+            try:
+                with transaction.atomic():
+                    with connection.cursor() as cursor:
+                        cursor.execute("SET LOCAL lock_timeout = '20s'")
+                    self.pids["holder"] = backend_pid()
+                    lock()
+                    holding.set()
+                    release.wait(30)
+            finally:
+                connection.close()
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        try:
+            self.assertTrue(holding.wait(10), "the other connection took no lock")
+            yield
+        finally:
+            release.set()
+            thread.join(30)
+
+    @staticmethod
+    def set_lock_timeout(value):
+        with connection.cursor() as cursor:
+            cursor.execute(f"SET lock_timeout = {value}")
+
+    def busy(self, device):
+        """Hold the row lock of ``device`` in another connection."""
+        return self.held(
+            lambda: list(
+                Device.objects.select_for_update()
+                .filter(pk=device.pk)
+                .values_list("pk")
+            )
+        )
+
 
 class DeleteAfterLockTests(OverrideLockTestCase):
     """A writer changes the device or the override while the delete waits for the type lock."""
@@ -334,47 +375,6 @@ class BusyScopeTests(OverrideLockTestCase):
         )
         self.queue = django_rq.get_queue(queue)
         self.addCleanup(self.queue.delete, delete_jobs=True)
-
-    @contextmanager
-    def held(self, lock):
-        """Run ``lock`` in a transaction of another connection, and hold that transaction."""
-        holding, release = threading.Event(), threading.Event()
-
-        def run():
-            try:
-                with transaction.atomic():
-                    with connection.cursor() as cursor:
-                        cursor.execute("SET LOCAL lock_timeout = '20s'")
-                    self.pids["holder"] = backend_pid()
-                    lock()
-                    holding.set()
-                    release.wait(30)
-            finally:
-                connection.close()
-
-        thread = threading.Thread(target=run)
-        thread.start()
-        try:
-            self.assertTrue(holding.wait(10), "the other connection took no lock")
-            yield
-        finally:
-            release.set()
-            thread.join(30)
-
-    @staticmethod
-    def set_lock_timeout(value):
-        with connection.cursor() as cursor:
-            cursor.execute(f"SET lock_timeout = {value}")
-
-    def busy(self, device):
-        """Hold the row lock of ``device`` in another connection."""
-        return self.held(
-            lambda: list(
-                Device.objects.select_for_update()
-                .filter(pk=device.pk)
-                .values_list("pk")
-            )
-        )
 
     def work(self):
         # NetBox 4.5 leaves the request context of a failed view job in this thread.
