@@ -8,6 +8,7 @@ from django.contrib.messages import get_messages
 from django.db import connection
 from django.urls import reverse
 
+from netbox_device_view.api.views import BULK_ERRORS_PER_OBJECT
 from netbox_device_view.artwork.type_lock import _BULK_LOCK, _LOCK_CLASSES
 from netbox_device_view.models import (
     OVERRIDE_CHANGED,
@@ -67,6 +68,29 @@ class OverrideUpdateTestCase(OverrideLockTestCase):
         return lambda: client.patch(
             reverse(API_LIST),
             [{"id": self.override.pk, "changelog_message": "Checked", **data}],
+            format="json",
+        )
+
+    def other_override(self):
+        """Return a second override, on a second device of the same type."""
+        return BindingOverride.objects.create(
+            device=Device.objects.create(
+                name="sw2",
+                device_type=self.device_type,
+                site=self.site,
+                role=self.role,
+                status="active",
+            ),
+            definition=self.revision.definition,
+            connector_key="con-eth1",
+            bindings=REPLACEMENT,
+        )
+
+    def api_bulk_patch_of(self, *overrides):
+        client = self.api()
+        return lambda: client.patch(
+            reverse(API_LIST),
+            [{"id": o.pk, "bindings": EDITED} for o in overrides],
             format="json",
         )
 
@@ -146,29 +170,6 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
 
     def test_an_api_bulk_patch_stops_when_the_device_type_changes(self):
         self.assert_stops_when_the_device_type_changes(self.api_bulk_patch())
-
-    def other_override(self):
-        """Return a second override, on a second device of the same type."""
-        return BindingOverride.objects.create(
-            device=Device.objects.create(
-                name="sw2",
-                device_type=self.device_type,
-                site=self.site,
-                role=self.role,
-                status="active",
-            ),
-            definition=self.revision.definition,
-            connector_key="con-eth1",
-            bindings=REPLACEMENT,
-        )
-
-    def api_bulk_patch_of(self, *overrides):
-        client = self.api()
-        return lambda: client.patch(
-            reverse(API_LIST),
-            [{"id": o.pk, "bindings": EDITED} for o in overrides],
-            format="json",
-        )
 
     def delete_the_override(self):
         BindingOverride.objects.filter(pk=self.override.pk).delete()
@@ -328,19 +329,35 @@ class HiddenScopeTests(OverrideUpdateTestCase):
         self.assertEqual(response.status_code, 404)
         self.assert_took_no_type_or_scope_lock(statements)
 
-    def assert_rejects_the_scope_before_any_lock(self, request, bulk_locks=0):
+    def assert_rejects_the_scope_before_any_lock(self, request):
         response, statements = self.send_while_busy(request)
 
         self.assertEqual(
             (response.status_code, response.json()),
             (400, {"device": ["Select a device that you can view."]}),
         )
-        self.assert_took_no_type_or_scope_lock(statements, bulk_locks)
+        self.assert_took_no_type_or_scope_lock(statements)
 
     def test_an_api_patch_of_a_hidden_scope_is_rejected_before_any_lock(self):
         self.assert_rejects_the_scope_before_any_lock(self.api_patch(bindings=EDITED))
 
-    def test_an_api_bulk_patch_of_a_hidden_scope_is_rejected_before_any_lock(self):
-        self.assert_rejects_the_scope_before_any_lock(
-            self.api_bulk_patch(bindings=EDITED), bulk_locks=1
+    def test_an_api_bulk_patch_reports_each_hidden_scope_before_any_lock(self):
+        other = self.other_override()
+
+        response, statements = self.send_while_busy(
+            self.api_bulk_patch_of(self.override, other)
         )
+
+        error = {"device": ["Select a device that you can view."]}
+        self.assertEqual(response.status_code, 400, response.content[:800])
+        if BULK_ERRORS_PER_OBJECT:
+            body = response.json()
+            self.assertEqual(body["detail"], "2 of 2 objects could not be updated.")
+            self.assertCountEqual(
+                body["errors"],
+                [{"id": o.pk, "errors": error} for o in (self.override, other)],
+            )
+        else:
+            self.assertEqual(response.json(), error)
+        self.assert_took_no_type_or_scope_lock(statements, bulk_locks=1)
+        self.assertEqual(BindingOverride.objects.get(pk=other.pk).bindings, REPLACEMENT)
