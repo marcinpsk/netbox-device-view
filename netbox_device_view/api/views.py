@@ -232,7 +232,7 @@ class ScopedRowViewSet(NetBoxModelViewSet):
         update_data = _by_id(update_data)
         selected = list(objects)
         if not NETBOX_LOCKS_ROWS and {row.pk for row in selected} != set(update_data):
-            raise AbortRequest(models.OVERRIDE_CHANGED)
+            raise AbortRequest(models.ROW_CHANGED)
         return super().perform_bulk_update(
             self._locked_rows(objects, selected), update_data, partial
         )
@@ -266,7 +266,7 @@ class ScopedRowViewSet(NetBoxModelViewSet):
             return exc.message, None
         current = objects.filter(pk=row.pk).first()
         if current is None:
-            return models.OVERRIDE_CHANGED, None
+            return models.ROW_CHANGED, None
         if current.hardware_type != locked:
             return models.SCOPE_TYPE_CHANGED, None
         return None, current
