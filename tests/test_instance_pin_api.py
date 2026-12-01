@@ -10,7 +10,7 @@ from netbox_device_view.models import DefinitionRevision, InstancePin
 from .artwork_samples import DEVICE_FILES, MODULE_FILES
 from .permissions import grant
 from .test_api_artwork import ArtworkApiTestCase
-from .test_instance_pin_pages import lock_and_read_order
+from .test_instance_pin_pages import assert_reads_between_lock_and_delete
 from .test_instance_pin_rendering import import_revision
 
 LIST = "plugins-api:netbox_device_view-api:instancepin-list"
@@ -339,19 +339,19 @@ class DeleteLockOrderTests(PinApiTestCase):
     def test_a_delete_locks_the_device_before_it_checks_a_device_constraint(self):
         pin = self.stored(device=self.device)
 
-        response, device_lock, pin_read = lock_and_read_order(
-            lambda: self.api.delete(reverse(DETAIL, args=[pin.pk]))
+        response = assert_reads_between_lock_and_delete(
+            self, lambda: self.api.delete(reverse(DETAIL, args=[pin.pk])), pin
         )
 
         self.assertEqual(response.status_code, 204)
-        self.assertLess(device_lock, pin_read)
 
     def test_a_bulk_delete_locks_the_devices_before_it_checks_a_device_constraint(self):
         pin = self.stored(device=self.device)
 
-        response, device_lock, pin_read = lock_and_read_order(
-            lambda: self.api.delete(reverse(LIST), [{"id": pin.pk}], format="json")
+        response = assert_reads_between_lock_and_delete(
+            self,
+            lambda: self.api.delete(reverse(LIST), [{"id": pin.pk}], format="json"),
+            pin,
         )
 
         self.assertEqual(response.status_code, 204)
-        self.assertLess(device_lock, pin_read)
