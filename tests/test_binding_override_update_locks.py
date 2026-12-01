@@ -11,7 +11,7 @@ from packaging.version import Version
 
 from netbox_device_view.artwork.type_lock import _BULK_LOCK, _LOCK_CLASSES
 from netbox_device_view.models import (
-    OVERRIDE_CHANGED,
+    ROW_CHANGED,
     SCOPE_BUSY,
     SCOPE_TYPE_CHANGED,
     Association,
@@ -256,7 +256,7 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
             )
         else:
             self.assertEqual(response.status_code, 400, response.content[:800])
-            self.assertEqual(response.json(), {"detail": str(OVERRIDE_CHANGED)})
+            self.assertEqual(response.json(), {"detail": str(ROW_CHANGED)})
         self.assert_keeps(other)
 
     def commit_in_another_connection(self):

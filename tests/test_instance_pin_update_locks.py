@@ -10,6 +10,7 @@ from users.models import User
 
 from netbox_device_view.artwork.importing import import_bundle
 from netbox_device_view.models import (
+    ROW_CHANGED,
     SCOPE_TYPE_CHANGED,
     DefinitionRevision,
     InstancePin,
@@ -164,6 +165,33 @@ class UpdateAfterLockTests(PinUpdateTestCase):
         self.assert_stops_when_the_device_type_changes(
             self.api_bulk_patch(revision=self.r.pk)
         )
+
+    def test_an_api_bulk_patch_stops_when_a_pin_is_deleted(self):
+        other = InstancePin.objects.create(
+            device=Device.objects.create(
+                name="sw2",
+                device_type=self.device_type,
+                site=self.site,
+                role=self.role,
+                status="active",
+            ),
+            revision=self.p,
+        )
+        client = self.api()
+
+        response = self.write_while_locked(
+            lambda: client.patch(
+                reverse(API_LIST),
+                [{"id": pk, "revision": self.r.pk} for pk in (self.pin.pk, other.pk)],
+                format="json",
+            ),
+            lambda: InstancePin.objects.filter(pk=self.pin.pk).delete(),
+        )
+
+        self.assertEqual(response.status_code, 400, response.content[:800])
+        self.assertEqual(response.json(), {"detail": str(ROW_CHANGED)})
+        self.assertEqual(InstancePin.objects.get(pk=other.pk).revision, self.p)
+        self.assertFalse(self.recorded_changes().exists())
 
 
 class LockOrderTests(PinUpdateTestCase):
