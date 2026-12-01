@@ -7,8 +7,9 @@ from django.http import Http404
 from netbox.api.authentication import TokenPermissions
 from netbox.api.serializers import BulkOperationSerializer
 from netbox.api.viewsets import NetBoxModelViewSet
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.exceptions import MethodNotAllowed
+from rest_framework.fields import get_error_detail
 from rest_framework.generics import RetrieveAPIView
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
@@ -16,7 +17,7 @@ from rest_framework.views import APIView
 from utilities.exceptions import AbortRequest
 
 from .. import models
-from ..artwork import importing
+from ..artwork import importing, overrides
 from ..artwork.errors import ArtworkError, Issue
 from ..artwork.type_lock import lock_bulk_writes
 from ..filtersets import (
@@ -200,14 +201,30 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
     def bulk_destroy(self, request, *args, **kwargs):
         return self._write(super().bulk_destroy, request, *args, **kwargs)
 
+    def read_row(self):
+        """Return the row of the URL; an update first rejects a scope that the user cannot view."""
+        row = super().get_object_with_snapshot()
+        if self.action != "destroy":
+            self.check_scopes([row])
+        return row
+
+    def check_scopes(self, rows):
+        """Raise the scope error of the serializer before any lock, so a busy scope stays hidden."""
+        try:
+            for row in rows:
+                overrides.check_scope(self.request.user, row.scope_field, row.scope)
+        except ValidationError as exc:
+            raise serializers.ValidationError(get_error_detail(exc)) from exc
+
     def get_object_with_snapshot(self):
         # The read after the locks gives the constraints, the writer and the change record the current row.
-        return self.queryset.model.read_locked(super().get_object_with_snapshot)
+        return self.queryset.model.read_locked(self.read_row)
 
     def perform_bulk_update(self, objects, update_data, partial):
         # NetBox snapshots each override as it reads it, so read the overrides again after their locks.
         model = self.queryset.model
         selected = list(objects)
+        self.check_scopes(selected)
         locked = dict(
             zip(
                 (row.pk for row in selected),
