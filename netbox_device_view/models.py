@@ -316,6 +316,9 @@ ONE_SCOPE = _(
 # NetBox marks the message of an AbortRequest safe, so these hold no object names.
 SCOPE_BUSY = _("Another change of the scope runs at the same time. Try again.")
 SCOPE_TYPE_CHANGED = _("The type of the scope changed. Try again.")
+OVERRIDE_CHANGED = _(
+    "An override of the request changed while the request waited. Try again."
+)
 
 
 def _only_scope(field):
