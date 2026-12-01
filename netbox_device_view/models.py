@@ -517,6 +517,15 @@ class BindingOverride(ChangeLoggedModel):
             override._lock_scope(hardware_type)
         return hardware_types
 
+    @classmethod
+    def read_locked(cls, read):
+        """Lock the scope of the row that read() returns, then return the row of a second read()."""
+        [locked] = cls.lock_scopes([read()], router.db_for_write(cls))
+        row = read()
+        if row.hardware_type != locked:
+            raise AbortRequest(SCOPE_TYPE_CHANGED)
+        return row
+
     def _lock_scope(self, hardware_type):
         """Lock the device or the installed module of the scope, and check that it keeps the locked type."""
         spec = SCOPES[self.scope_field]

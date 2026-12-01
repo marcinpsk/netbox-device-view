@@ -49,8 +49,8 @@ from .test_binding_override_pages import BULK_DELETE_URL, DELETE_URL
 REPLACEMENT = [{"component": "interface", "name": "eth2"}]
 
 
-class OverrideDeleteTestCase(TransactionTestCase):
-    """The delete constraint of the user is on the device status."""
+class OverrideLockTestCase(TransactionTestCase):
+    """The constraints of the user are on the device status."""
 
     def setUp(self):
         media = tempfile.mkdtemp()
@@ -120,11 +120,7 @@ class OverrideDeleteTestCase(TransactionTestCase):
             )
             time.sleep(0.05)
 
-
-class DeleteAfterLockTests(OverrideDeleteTestCase):
-    """A writer changes the device or the override while the delete waits for the type lock."""
-
-    def delete_while_locked(self, request, change):
+    def write_while_locked(self, request, change):
         """Send ``request`` while a writer holds the type lock; ``change`` commits with that writer."""
         result = {}
 
@@ -132,7 +128,7 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
             try:
                 with connection.cursor() as cursor:
                     cursor.execute("SET lock_timeout = '20s'")
-                self.pids["delete"] = backend_pid()
+                self.pids["request"] = backend_pid()
                 result["response"] = request()
             except Exception as exc:  # noqa: BLE001  (the test checks the outcome)
                 result["error"] = exc
@@ -145,10 +141,10 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
             lock_types([self.device_type], "default")
             self.pids["writer"] = backend_pid()
             thread.start()
-            self.wait_until_blocked("delete", "writer")
+            self.wait_until_blocked("request", "writer")
             change()
         thread.join(30)
-        self.assertFalse(thread.is_alive(), "the delete did not end")
+        self.assertFalse(thread.is_alive(), "the request did not end")
         self.assertNotIn("error", result)
         return result["response"]
 
@@ -160,6 +156,10 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
 
     def change_the_device_type(self):
         Device.objects.filter(pk=self.device.pk).update(device_type=self.other_type)
+
+
+class DeleteAfterLockTests(OverrideLockTestCase):
+    """A writer changes the device or the override while the delete waits for the type lock."""
 
     def recorded_bindings(self):
         change = ObjectChange.objects.get(
@@ -192,13 +192,13 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
         )
 
     def test_a_page_delete_checks_the_constraints_on_the_current_device(self):
-        response = self.delete_while_locked(self.page_delete(), self.stop_the_device)
+        response = self.write_while_locked(self.page_delete(), self.stop_the_device)
 
         self.assertEqual(response.status_code, 404)
         self.assertTrue(BindingOverride.objects.filter(pk=self.override.pk).exists())
 
     def test_a_page_bulk_delete_checks_the_constraints_on_the_current_device(self):
-        response = self.delete_while_locked(
+        response = self.write_while_locked(
             self.page_bulk_delete(), self.stop_the_device
         )
 
@@ -206,30 +206,26 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
         self.assertTrue(BindingOverride.objects.filter(pk=self.override.pk).exists())
 
     def test_an_api_delete_checks_the_constraints_on_the_current_device(self):
-        response = self.delete_while_locked(self.api_delete(), self.stop_the_device)
+        response = self.write_while_locked(self.api_delete(), self.stop_the_device)
 
         self.assertEqual(response.status_code, 404)
         self.assertTrue(BindingOverride.objects.filter(pk=self.override.pk).exists())
 
     def test_an_api_bulk_delete_checks_the_constraints_on_the_current_device(self):
-        response = self.delete_while_locked(
-            self.api_bulk_delete(), self.stop_the_device
-        )
+        response = self.write_while_locked(self.api_bulk_delete(), self.stop_the_device)
 
         # NetBox 4.7 reports an id that the constraints exclude; earlier versions skip it.
         self.assertIn(response.status_code, (204, 400))
         self.assertTrue(BindingOverride.objects.filter(pk=self.override.pk).exists())
 
     def test_a_page_delete_records_the_current_bindings(self):
-        response = self.delete_while_locked(
-            self.page_delete(), self.change_the_bindings
-        )
+        response = self.write_while_locked(self.page_delete(), self.change_the_bindings)
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.recorded_bindings(), [])
 
     def test_a_page_bulk_delete_records_the_current_bindings(self):
-        response = self.delete_while_locked(
+        response = self.write_while_locked(
             self.page_bulk_delete(), self.change_the_bindings
         )
 
@@ -237,13 +233,13 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
         self.assertEqual(self.recorded_bindings(), [])
 
     def test_an_api_delete_records_the_current_bindings(self):
-        response = self.delete_while_locked(self.api_delete(), self.change_the_bindings)
+        response = self.write_while_locked(self.api_delete(), self.change_the_bindings)
 
         self.assertEqual(response.status_code, 204)
         self.assertEqual(self.recorded_bindings(), [])
 
     def test_an_api_bulk_delete_records_the_current_bindings(self):
-        response = self.delete_while_locked(
+        response = self.write_while_locked(
             self.api_bulk_delete(), self.change_the_bindings
         )
 
@@ -251,7 +247,7 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
         self.assertEqual(self.recorded_bindings(), [])
 
     def test_a_page_delete_stops_when_the_device_type_changes(self):
-        response = self.delete_while_locked(
+        response = self.write_while_locked(
             self.page_delete(), self.change_the_device_type
         )
 
@@ -263,7 +259,7 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
         self.assertTrue(BindingOverride.objects.filter(pk=self.override.pk).exists())
 
     def test_an_api_delete_stops_when_the_device_type_changes(self):
-        response = self.delete_while_locked(
+        response = self.write_while_locked(
             self.api_delete(), self.change_the_device_type
         )
 
@@ -297,7 +293,7 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
                 bindings=[], last_updated=timezone.now()
             )
 
-        response = self.delete_while_locked(
+        response = self.write_while_locked(
             lambda: client.delete(
                 reverse(API_DETAIL, args=[self.override.pk]), HTTP_IF_MATCH=etag
             ),
@@ -308,7 +304,7 @@ class DeleteAfterLockTests(OverrideDeleteTestCase):
         self.assertTrue(BindingOverride.objects.filter(pk=self.override.pk).exists())
 
 
-class BusyScopeTests(OverrideDeleteTestCase):
+class BusyScopeTests(OverrideLockTestCase):
     """Another connection holds the row of a device, as a NetBox edit of the device does."""
 
     def setUp(self):

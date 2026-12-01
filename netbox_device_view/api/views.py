@@ -200,22 +200,25 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
     def bulk_destroy(self, request, *args, **kwargs):
         return self._write(super().bulk_destroy, request, *args, **kwargs)
 
-    def perform_update(self, serializer):
-        # The type lock comes before the row lock that NetBox takes for If-Match.
-        with serializer.instance.locked():
-            super().perform_update(serializer)
-
     def get_object_with_snapshot(self):
-        if self.action != "destroy":
-            return super().get_object_with_snapshot()
-        # The read after the locks gives the delete constraints and the change record the current row.
-        [locked] = models.BindingOverride.lock_scopes(
-            [self.get_object()], router.db_for_write(models.BindingOverride)
+        # The read after the locks gives the constraints, the writer and the change record the current row.
+        return self.queryset.model.read_locked(super().get_object_with_snapshot)
+
+    def perform_bulk_update(self, objects, update_data, partial):
+        # NetBox snapshots each override as it reads it, so read the overrides again after their locks.
+        model = self.queryset.model
+        selected = list(objects)
+        locked = dict(
+            zip(
+                (row.pk for row in selected),
+                model.lock_scopes(selected, router.db_for_write(model)),
+                strict=True,
+            )
         )
-        row = super().get_object_with_snapshot()
-        if row.hardware_type != locked:
+        rows = list(objects.filter(pk__in=locked))
+        if any(row.hardware_type != locked[row.pk] for row in rows):
             raise AbortRequest(models.SCOPE_TYPE_CHANGED)
-        return row
+        return super().perform_bulk_update(rows, update_data, partial)
 
     def get_bulk_destroy_queryset(self):
         # NetBox reads the locked overrides again with the delete constraints.
