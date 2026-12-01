@@ -271,6 +271,9 @@ class SnapshotTests(ReviewTestCase):
         self.assertIsNone(token_of(response))
         self.assertFalse(reviewed.stable)
         self.assertContains(response, review.UNSTABLE)
+        # The impact came from two states, so the page shows none of it.
+        self.assertNotContains(response, "Candidate revision")
+        self.assertNotContains(response, self.device.get_absolute_url())
 
 
 class BlockerTests(ReviewTestCase):

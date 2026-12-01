@@ -22,6 +22,9 @@
   {% elif review.hidden %}
     <div class="alert alert-warning" role="alert">{{ hidden_message }}</div>
     <a href="{{ return_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+  {% elif review and not review.stable %}
+    <div class="alert alert-warning" role="alert">{{ unstable_message }}</div>
+    <a href="{{ return_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
   {% else %}
     {% if form.cleaned_data.current %}
       <div class="alert alert-info" role="alert">
@@ -196,8 +199,6 @@
             <input type="hidden" name="return_url" value="{{ return_url }}">
             <button type="submit" class="btn btn-green">{% trans "Activate" %}</button>
           </form>
-        {% elif not review.stable %}
-          <span class="text-danger">{{ unstable_message }}</span>
         {% elif review.blocked %}
           <span class="text-danger">{% trans "The selection cannot be activated: remove each blocker first." %}</span>
         {% elif not review.permitted %}
