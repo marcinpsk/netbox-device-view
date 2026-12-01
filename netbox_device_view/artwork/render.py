@@ -771,8 +771,9 @@ class _Composer:
             if damaged:
                 warn(
                     WarningCode.DAMAGED_ARTWORK,
-                    f"a stored file of the active {revision.definition.key} revision is"
-                    " missing or does not match its digest. Import the revision again.",
+                    f"a stored file of the {revision.definition.key} revision that the"
+                    " module uses is missing or does not match its digest. Import the"
+                    " revision again.",
                 )
             if not _finite(*vars(absolute).values()):
                 warn(
