@@ -421,6 +421,48 @@ class BlockerTests(ReviewTestCase):
             ),
         )
 
+    def test_a_module_that_the_candidate_draws_first_keeps_its_damaged_revision(self):
+        Association.objects.filter(pk=self.association.pk).update(
+            revision=self.import_files(WITHOUT_BAY)
+        )
+        self.activate_module_type()
+        self.install()
+        self.damage(self.module_revision, "installed.svg")
+
+        response, reviewed = self.damaged_review((self.revision, self.device_type))
+
+        self.assertEqual(reviewed.blockers, ())
+        self.assertTrue(token_of(response))
+        [warning] = reviewed.warnings
+        self.assertIn("ACME NM-2X in Network Module: a stored file", warning.message)
+
+    def test_a_module_that_the_candidate_draws_first_blocks_on_a_damaged_change(self):
+        Association.objects.filter(pk=self.association.pk).update(
+            revision=self.import_files(WITHOUT_BAY)
+        )
+        self.activate_module_type()
+        self.install()
+        candidate = self.import_files(NEW_MODULE, "ACME/NM-2X")
+        self.damage(candidate, "installed.svg")
+
+        response, reviewed = self.damaged_review(
+            (self.revision, self.device_type), (candidate, self.module_type)
+        )
+
+        self.assertIsNone(token_of(response))
+        self.assertEqual(
+            reviewed.blockers,
+            (
+                review.Blocker(
+                    self.device,
+                    "ACME NM-2X in Network Module",
+                    None,
+                    None,
+                    review.DAMAGED_CANDIDATE,
+                ),
+            ),
+        )
+
     def test_a_bay_size_change_is_a_warning_only(self):
         self.activate_module_type()
         self.install()

@@ -702,6 +702,7 @@ def _compare(user, affected, selection) -> list["_DeviceChange"]:
             _compose(device, user, after.get(device.pk), selection),
             first_activations,
             parents,
+            modules,
         )
         for device in devices
     ]
@@ -730,6 +731,8 @@ class _DeviceChange:
     first_activations: set
     # {module pk: the pk of the module that has its bay, or None}
     parents: dict
+    # {module pk: the revision of the module in the active state}, also for a module that the active state does not place
+    module_revisions: dict
 
     def compares_from_empty(self, module_pk) -> bool:
         """Return True when the part (a module, or None for the device) or a part above it compares from an empty state."""
@@ -794,11 +797,11 @@ class _DeviceChange:
             blockers.append(
                 Blocker(self.device, str(self.device), None, None, DAMAGED_CANDIDATE)
             )
-        before = {placed.module.pk: placed.revision for placed in self.active.modules}
         blockers.extend(
             Blocker(self.device, placed.label, None, None, DAMAGED_CANDIDATE)
             for placed in self.candidate.modules
-            if placed.damaged and before.get(placed.module.pk) != placed.revision
+            if placed.damaged
+            and self.module_revisions.get(placed.module.pk) != placed.revision
         )
         return blockers
 
