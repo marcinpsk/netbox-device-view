@@ -190,6 +190,8 @@ class UpdateAfterLockTests(PinUpdateTestCase):
 
         self.assertEqual(response.status_code, 400, response.content[:800])
         self.assertEqual(response.json(), {"detail": str(ROW_CHANGED)})
+        # A pin request must not report an override.
+        self.assertNotIn("override", response.json()["detail"].lower())
         self.assertEqual(InstancePin.objects.get(pk=other.pk).revision, self.p)
         self.assertFalse(self.recorded_changes().exists())
 
