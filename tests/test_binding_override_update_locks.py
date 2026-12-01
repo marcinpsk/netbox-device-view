@@ -550,15 +550,8 @@ class HiddenScopeTests(OverrideUpdateTestCase):
 
     def send_while_busy(self, request):
         """Send ``request`` while another connection holds the device; return the response and its SQL."""
-        statements = []
-
-        def record(execute, sql, params, many, context):
-            statements.append(sql)
-            return execute(sql, params, many, context)
-
-        with self.busy(self.device), connection.execute_wrapper(record):
-            response = request()
-        return response, statements
+        with self.busy(self.device):
+            return self.statements(request)
 
     def assert_took_no_type_or_scope_lock(self, statements, bulk_locks=0):
         # A bulk write takes the bulk lock first; it is not a type lock.

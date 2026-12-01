@@ -120,6 +120,18 @@ class OverrideLockTestCase(TransactionTestCase):
             )
             time.sleep(0.05)
 
+    def statements(self, request):
+        """Send ``request`` and return its response and the SQL of its queries."""
+        statements = []
+
+        def record(execute, sql, params, many, context):
+            statements.append(sql)
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(record):
+            response = request()
+        return response, statements
+
     def write_while_locked(self, request, change):
         """Send ``request`` while a writer holds the type lock; ``change`` commits with that writer."""
         result = {}

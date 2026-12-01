@@ -875,12 +875,12 @@ class InstancePinView(generic.ObjectView):
         return {"instance_type": capfirst(field.verbose_name)}
 
 
-class InstancePinEditView(generic.ObjectEditView):
+class InstancePinEditView(TypeLockedEditView):
     queryset = models.InstancePin.objects.select_related(*models.PIN_RELATIONS)
     form = forms.InstancePinForm
 
-    def get_object(self, **kwargs):
-        obj = super().get_object(**kwargs)
+    def read_row(self, **kwargs):
+        obj = super().read_row(**kwargs)
         # The checks of a pin name its instance, so a hidden instance hides the pin.
         if obj.pk and not overrides.can_view_scope(self.request.user, obj.scope):
             raise Http404
