@@ -6,7 +6,11 @@ from django.contrib.messages import get_messages
 from django.db import connection
 from django.urls import reverse
 
-from netbox_device_view.models import SCOPE_TYPE_CHANGED, BindingOverride
+from netbox_device_view.models import (
+    OVERRIDE_CHANGED,
+    SCOPE_TYPE_CHANGED,
+    BindingOverride,
+)
 
 from .permissions import grant
 from .test_binding_override_api import DETAIL as API_DETAIL
@@ -139,6 +143,35 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
 
     def test_an_api_bulk_patch_stops_when_the_device_type_changes(self):
         self.assert_stops_when_the_device_type_changes(self.api_bulk_patch())
+
+    def test_an_api_bulk_patch_stops_when_an_override_is_deleted(self):
+        other = BindingOverride.objects.create(
+            device=Device.objects.create(
+                name="sw2",
+                device_type=self.device_type,
+                site=self.site,
+                role=self.role,
+                status="active",
+            ),
+            definition=self.revision.definition,
+            connector_key="con-eth1",
+            bindings=REPLACEMENT,
+        )
+        client = self.api()
+
+        response = self.write_while_locked(
+            lambda: client.patch(
+                reverse(API_LIST),
+                [{"id": pk, "bindings": EDITED} for pk in (self.override.pk, other.pk)],
+                format="json",
+            ),
+            lambda: BindingOverride.objects.filter(pk=self.override.pk).delete(),
+        )
+
+        self.assertEqual(response.status_code, 400, response.content[:800])
+        self.assertEqual(response.json(), {"detail": str(OVERRIDE_CHANGED)})
+        self.assertEqual(BindingOverride.objects.get(pk=other.pk).bindings, REPLACEMENT)
+        self.assertFalse(self.recorded_changes().exists())
 
 
 class LockOrderTests(OverrideUpdateTestCase):
