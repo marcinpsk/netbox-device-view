@@ -1,12 +1,14 @@
 from collections.abc import Mapping
 
 from dcim.models import Device
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import router, transaction
 from django.http import Http404
 from netbox.api.authentication import TokenPermissions
 from netbox.api.serializers import BulkOperationSerializer
 from netbox.api.viewsets import NetBoxModelViewSet
+from packaging.version import Version
 from rest_framework import serializers, status
 from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.fields import get_error_detail
@@ -160,6 +162,10 @@ class _ErrorResponse(Exception):
         self.response = response
 
 
+# NetBox 4.7 returns per-object errors from perform_bulk_update; NetBox 4.5 and 4.6 raise the first error.
+BULK_ERRORS_PER_OBJECT = Version(settings.RELEASE.version) >= Version("4.7")
+
+
 class BindingOverrideViewSet(NetBoxModelViewSet):
     """Each write runs in BindingOverride.writing() and takes the locks of the override writer."""
 
@@ -204,17 +210,19 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
     def read_row(self):
         """Return the row of the URL; an update first rejects a scope that the user cannot view."""
         row = super().get_object_with_snapshot()
-        if self.action != "destroy":
-            self.check_scopes([row])
+        if self.action != "destroy" and (errors := self.scope_errors([row])):
+            raise serializers.ValidationError(errors[0]["errors"])
         return row
 
-    def check_scopes(self, rows):
-        """Raise the scope error of the serializer before any lock, so a busy scope stays hidden."""
-        try:
-            for row in rows:
+    def scope_errors(self, rows):
+        """Return the scope error of each row; call it before any lock, so a busy scope stays hidden."""
+        errors = []
+        for row in rows:
+            try:
                 overrides.check_scope(self.request.user, row.scope_field, row.scope)
-        except ValidationError as exc:
-            raise serializers.ValidationError(get_error_detail(exc)) from exc
+            except ValidationError as exc:
+                errors.append({"id": row.pk, "errors": get_error_detail(exc)})
+        return errors
 
     def get_object_with_snapshot(self):
         # The read after the locks gives the constraints, the writer and the change record the current row.
@@ -224,7 +232,10 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
         # NetBox snapshots each override as it reads it, so read the overrides again after their locks.
         model = self.queryset.model
         selected = list(objects)
-        self.check_scopes(selected)
+        if errors := self.scope_errors(selected):
+            if BULK_ERRORS_PER_OBJECT:
+                return [], errors, status.HTTP_400_BAD_REQUEST
+            raise serializers.ValidationError(errors[0]["errors"])
         locked = dict(
             zip(
                 (row.pk for row in selected),
