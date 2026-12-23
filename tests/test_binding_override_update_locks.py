@@ -4,14 +4,16 @@ import threading
 
 from core.models import ObjectChange, ObjectType
 from dcim.models import Device, DeviceType
+from django.conf import settings
 from django.contrib.messages import get_messages
 from django.db import connection
 from django.urls import reverse
+from packaging.version import Version
 
-from netbox_device_view.api.views import BULK_ERRORS_PER_OBJECT
 from netbox_device_view.artwork.type_lock import _BULK_LOCK, _LOCK_CLASSES
 from netbox_device_view.models import (
     OVERRIDE_CHANGED,
+    SCOPE_BUSY,
     SCOPE_TYPE_CHANGED,
     BindingOverride,
 )
@@ -23,6 +25,10 @@ from .test_binding_override_delete_locks import REPLACEMENT, OverrideLockTestCas
 from .test_binding_override_pages import EDIT_URL, rows
 
 EDITED = [{"component": "interface", "name": "eth3"}]
+INVALID = [{"component": "bogus", "name": "eth3"}]
+HIDDEN = {"device": ["Select a device that you can view."]}
+# NetBox 4.7 reports the errors of a bulk update per object; NetBox 4.5 and 4.6 stop at the first error.
+BULK_ERRORS_PER_OBJECT = Version(settings.RELEASE.version) >= Version("4.7")
 
 
 class OverrideUpdateTestCase(OverrideLockTestCase):
@@ -157,11 +163,22 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
         self.assertEqual(self.stored_bindings(), REPLACEMENT)
         self.assertFalse(self.recorded_changes().exists())
 
-    def assert_stops_when_the_device_type_changes(self, request):
+    def assert_stops_when_the_device_type_changes(self, request, bulk=False):
         response = self.write_while_locked(request, self.change_the_device_type)
 
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json(), {"detail": str(SCOPE_TYPE_CHANGED)})
+        if bulk and BULK_ERRORS_PER_OBJECT:
+            self.assertEqual(
+                response.json()["errors"],
+                [
+                    {
+                        "id": self.override.pk,
+                        "errors": {"__all__": [str(SCOPE_TYPE_CHANGED)]},
+                    }
+                ],
+            )
+        else:
+            self.assertEqual(response.json(), {"detail": str(SCOPE_TYPE_CHANGED)})
         self.assertEqual(self.stored_bindings(), REPLACEMENT)
         self.assertFalse(self.recorded_changes().exists())
 
@@ -169,16 +186,19 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
         self.assert_stops_when_the_device_type_changes(self.api_patch())
 
     def test_an_api_bulk_patch_stops_when_the_device_type_changes(self):
-        self.assert_stops_when_the_device_type_changes(self.api_bulk_patch())
+        self.assert_stops_when_the_device_type_changes(self.api_bulk_patch(), bulk=True)
 
     def delete_the_override(self):
         BindingOverride.objects.filter(pk=self.override.pk).delete()
 
+    def assert_keeps(self, other):
+        self.assertEqual(BindingOverride.objects.get(pk=other.pk).bindings, REPLACEMENT)
+        self.assertFalse(self.recorded_changes().exists())
+
     def assert_stops_and_keeps(self, response, other):
         self.assertEqual(response.status_code, 400, response.content[:800])
         self.assertEqual(response.json(), {"detail": str(OVERRIDE_CHANGED)})
-        self.assertEqual(BindingOverride.objects.get(pk=other.pk).bindings, REPLACEMENT)
-        self.assertFalse(self.recorded_changes().exists())
+        self.assert_keeps(other)
 
     def test_an_api_bulk_patch_stops_when_an_override_is_deleted(self):
         other = self.other_override()
@@ -187,7 +207,14 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
             self.api_bulk_patch_of(self.override, other), self.delete_the_override
         )
 
-        self.assert_stops_and_keeps(response, other)
+        # The validation of the deleted override reports it before perform_update can.
+        self.assertEqual(response.status_code, 400, response.content[:800])
+        if BULK_ERRORS_PER_OBJECT:
+            self.assertEqual(
+                [error["id"] for error in response.json()["errors"]],
+                [self.override.pk],
+            )
+        self.assert_keeps(other)
 
     def test_an_api_bulk_patch_stops_when_an_override_is_deleted_before_the_locks(
         self,
@@ -222,6 +249,75 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
             self.delete_the_override()
         finally:
             connection.close()
+
+
+class BulkErrorTests(OverrideUpdateTestCase):
+    """A bulk update reports the error of each override, in the shape of the NetBox version."""
+
+    can_view_scope = False
+
+    def setUp(self):
+        super().setUp()
+        self.other = self.other_override()
+        # The user can view the device of the other override only.
+        grant(self.user, Device, "view", constraints={"name": "sw2"})
+
+    def bulk_patch(self, *entries):
+        return self.api().patch(reverse(API_LIST), list(entries), format="json")
+
+    def assert_wrote_nothing(self):
+        for override in (self.override, self.other):
+            self.assertEqual(
+                BindingOverride.objects.get(pk=override.pk).bindings, REPLACEMENT
+            )
+        self.assertFalse(self.recorded_changes().exists())
+
+    def test_a_batch_reports_a_hidden_scope_and_an_invalid_override(self):
+        response = self.bulk_patch(
+            {"id": self.override.pk, "bindings": EDITED},
+            {"id": self.other.pk, "bindings": INVALID},
+        )
+
+        self.assertEqual(response.status_code, 400, response.content[:800])
+        if BULK_ERRORS_PER_OBJECT:
+            body = response.json()
+            self.assertEqual(body["detail"], "2 of 2 objects could not be updated.")
+            errors = {error["id"]: error["errors"] for error in body["errors"]}
+            self.assertEqual(errors.keys(), {self.override.pk, self.other.pk})
+            self.assertEqual(errors[self.override.pk], HIDDEN)
+            self.assertIn("bindings", errors[self.other.pk])
+        self.assert_wrote_nothing()
+
+    def test_a_batch_reports_a_busy_scope_with_its_id(self):
+        grant(self.user, Device, "view")
+        with self.busy(self.device):
+            response = self.bulk_patch(
+                {"id": self.override.pk, "bindings": EDITED},
+                {"id": self.other.pk, "bindings": EDITED},
+            )
+
+        self.assertEqual(response.status_code, 400, response.content[:800])
+        if BULK_ERRORS_PER_OBJECT:
+            self.assertEqual(
+                response.json(),
+                {
+                    "detail": "1 of 2 objects could not be updated.",
+                    "errors": [
+                        {
+                            "id": self.override.pk,
+                            "errors": {"__all__": [str(SCOPE_BUSY)]},
+                        }
+                    ],
+                },
+            )
+        else:
+            self.assertEqual(response.json(), {"detail": str(SCOPE_BUSY)})
+        self.assert_wrote_nothing()
+
+    def test_a_batch_accepts_an_id_with_a_decimal_point(self):
+        response = self.bulk_patch({"id": f"{self.other.pk}.0", "bindings": EDITED})
+
+        self.assertLess(response.status_code, 500, response.content[:800])
 
 
 class LockOrderTests(OverrideUpdateTestCase):
@@ -294,6 +390,55 @@ class LockOrderTests(OverrideUpdateTestCase):
 
     def test_an_api_bulk_patch_reads_the_override_after_the_locks(self):
         self.assert_reads_the_override_after_the_locks(self.api_bulk_patch(), bulk=True)
+
+    def test_an_api_bulk_patch_reads_each_override_after_its_locks(self):
+        other = self.other_override()
+        response, statements = self.statements(
+            self.api_bulk_patch_of(self.override, other)
+        )
+
+        self.assertLess(response.status_code, 400, response.content[:800])
+        type_key = [_LOCK_CLASSES[DeviceType], self.device_type.pk]
+
+        def first(matches, after=-1):
+            return next(
+                i
+                for i, (sql, params) in enumerate(statements)
+                if i > after and matches(sql, params)
+            )
+
+        bulk = first(
+            lambda sql, params: "pg_advisory_xact_lock" in sql
+            and params == list(_BULK_LOCK)
+        )
+        for override in (self.override, other):
+            scope = first(
+                lambda sql, params, device=override.device: 'FROM "dcim_device"' in sql
+                and "FOR NO KEY UPDATE" in sql
+                and params == [device.pk]
+            )
+            # The type lock of this row is the last type lock before its scope lock.
+            type_lock = max(
+                i
+                for i, (sql, params) in enumerate(statements[:scope])
+                if "pg_advisory_xact_lock" in sql and params == type_key
+            )
+            read = first(
+                lambda sql, params: sql.startswith("SELECT")
+                and 'FROM "netbox_device_view_bindingoverride"' in sql
+                and '"status" = %s' in sql,
+                after=scope,
+            )
+            update = first(
+                lambda sql, params, pk=override.pk: sql.startswith(
+                    'UPDATE "netbox_device_view_bindingoverride"'
+                )
+                and params[-1] == pk
+            )
+            self.assertTrue(
+                bulk < type_lock < scope < read < update,
+                (override.pk, bulk, type_lock, scope, read, update),
+            )
 
 
 class HiddenScopeTests(OverrideUpdateTestCase):
