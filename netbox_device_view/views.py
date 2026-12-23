@@ -1,5 +1,6 @@
 import secrets
 
+from core.exceptions import JobFailed
 from core.models import DataSource, ObjectChange
 from core.tables import ObjectChangeTable
 from dcim.models import Device
@@ -9,16 +10,18 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import router, transaction
 from django.db.models import Count, OuterRef, Q, Subquery
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.utils.http import urlencode
+from django.utils.text import capfirst
 from django.utils.translation import gettext_lazy as _
 from django.views import View
 from netbox.context import current_request
 from netbox.object_actions import (
     AddObject,
+    BulkDelete,
     BulkExport,
     BulkImport,
     DeleteObject,
@@ -27,6 +30,9 @@ from netbox.object_actions import (
 )
 from netbox.views import generic
 from netbox.views.generic import BulkImportView, ObjectChangeLogView
+from utilities.exceptions import AbortRequest
+from utilities.forms import BulkDeleteForm, restrict_form_fields
+from utilities.jobs import is_background_request
 from utilities.paginator import EnhancedPaginator, get_paginate_count
 from utilities.views import (
     ContentTypePermissionRequiredMixin,
@@ -37,10 +43,12 @@ from utilities.views import (
 from netbox_device_view.forms import DeviceViewImportForm
 
 from . import datasource_import, filtersets, forms, models, tables
-from .artwork import activation
+from .artwork import activation, overrides
 from .artwork import importing as artwork_importing
 from .artwork.errors import ArtworkError
 from .artwork.manifest import DEVICE_KIND
+from .artwork.type_lock import lock_bulk_writes
+from .components import binding_labels
 from .utils import (
     device_view_context,
     get_stylenames_for_device_type,
@@ -410,6 +418,15 @@ class DefinitionRevisionView(generic.ObjectView):
 
     def get_extra_context(self, request, instance):
         return {
+            "connectors": [
+                {
+                    "key": key,
+                    "face": connector["face"],
+                    "label": connector.get("label"),
+                    "bindings": binding_labels(connector["bindings"]),
+                }
+                for key, connector in sorted(instance.manifest["connectors"].items())
+            ],
             "files": instance.files.select_related("blob"),
             "imports": instance.imports.select_related("data_source"),
         }
@@ -566,6 +583,141 @@ class VisualDefinitionEditView(generic.ObjectEditView):
         if self.request.method == "POST":
             models.VisualDefinition.lock([kwargs["pk"]])
         return super().get_object(**kwargs)
+
+
+class BindingOverrideListView(generic.ObjectListView):
+    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
+    table = tables.BindingOverrideTable
+    filterset = filtersets.BindingOverrideFilterSet
+    filterset_form = forms.BindingOverrideFilterForm
+    actions = (AddObject, BulkExport, BulkDelete)
+
+
+class BindingOverrideView(generic.ObjectView):
+    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
+    actions = (EditObject, DeleteObject)
+
+    def get_extra_context(self, request, instance):
+        field = instance._meta.get_field(instance.scope_field)
+        return {
+            "scope_type": capfirst(field.verbose_name),
+            "binding_labels": binding_labels(instance.bindings),
+        }
+
+
+class TypeLockedWriteMixin:
+    """Write a row that its writers change under the lock of its type: read the row again after that lock."""
+
+    def post(self, request, *args, **kwargs):
+        try:
+            with self.queryset.model.writing():
+                return super().post(request, *args, **kwargs)
+        except AbortRequest as exc:
+            return self.rejected(request, exc, args, kwargs)
+
+    def rejected(self, request, exc, args, kwargs):
+        """Answer a write that its locks refused."""
+        messages.error(request, exc.message)
+        return redirect(self.get_return_url(request))
+
+    def read_row(self, **kwargs):
+        """Return the row of the URL; a view adds its access checks here, so they apply before the lock."""
+        return super().get_object(**kwargs)
+
+    def get_object(self, **kwargs):
+        # A new row has no URL arguments.
+        if self.request.method != "POST" or not kwargs:
+            return self.read_row(**kwargs)
+        # The read after the lock gives the constraints and the change record the current row.
+        return self.queryset.model.read_locked(lambda: self.read_row(**kwargs))
+
+
+class TypeLockedEditView(TypeLockedWriteMixin, generic.ObjectEditView):
+    def rejected(self, request, exc, args, kwargs):
+        """Show the submitted form again with the message, as NetBox does for an AbortRequest of the save."""
+        # The read has no lock: the transaction of the refused write has ended.
+        obj = self.alter_object(self.read_row(**kwargs), request, args, kwargs)
+        form = self.form(data=request.POST, files=request.FILES, instance=obj)
+        restrict_form_fields(form, request.user)
+        form.add_error(None, exc.message)
+        return render(
+            request,
+            self.template_name,
+            {
+                "model": self.queryset.model,
+                "object": obj,
+                "form": form,
+                "return_url": self.get_return_url(request, obj),
+                **self.get_extra_context(request, obj),
+            },
+        )
+
+
+class TypeLockedDeleteView(TypeLockedWriteMixin, generic.ObjectDeleteView):
+    pass
+
+
+class BindingOverrideEditView(TypeLockedEditView):
+    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
+    form = forms.BindingOverrideForm
+    template_name = "netbox_device_view/bindingoverride_edit.html"
+
+    def read_row(self, **kwargs):
+        obj = super().read_row(**kwargs)
+        # The checks of an override name its scope, so a hidden scope hides the override.
+        if obj.pk and not overrides.can_view_scope(self.request.user, obj.scope):
+            raise Http404
+        return obj
+
+
+class BindingOverrideDeleteView(TypeLockedDeleteView):
+    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
+
+
+class BindingOverrideBulkDeleteView(generic.BulkDeleteView):
+    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
+    filterset = filtersets.BindingOverrideFilterSet
+    table = tables.BindingOverrideTable
+
+    def post(self, request, **kwargs):
+        try:
+            with models.BindingOverride.writing() as using:
+                if self._deletes_now(request):
+                    lock_bulk_writes(using)
+                    self._lock_selection(request, using)
+                return super().post(request, **kwargs)
+        except AbortRequest as exc:
+            # A background job has no message storage, so BulkDeleteView.post() logs the error.
+            if is_background_request(request):
+                request.job.logger.error(exc.message)
+                raise JobFailed from exc
+            messages.error(request, exc.message)
+            return redirect(self.get_return_url(request))
+
+    def _deletes_now(self, request):
+        """Return True when BulkDeleteView.post() can delete in this request, not in a background job."""
+        if "_confirm" not in request.POST:
+            return False
+        # Clean only background_job: NetBox validates its own form after the locks.
+        field = BulkDeleteForm.base_fields["background_job"]
+        background = field.clean(
+            field.widget.value_from_datadict(request.POST, None, "background_job")
+        )
+        return is_background_request(request) or not background
+
+    def _lock_selection(self, request, using):
+        """Lock the scopes of the overrides that BulkDeleteView.post() selects, before it reads them."""
+        # Read through the delete constraints: a row that the user cannot delete takes no lock.
+        if request.POST.get("_all"):
+            selected = self.filterset(request.GET, self.queryset, request=request).qs
+        else:
+            selected = self.queryset.filter(
+                pk__in=[int(pk) for pk in request.POST.getlist("pk")]
+            )
+        selected = list(selected)
+        models.BindingOverride.lock_scopes(selected, using)
+        # An override that is not in the locked selection is not deleted.
+        self.queryset = self.queryset.filter(pk__in=[o.pk for o in selected])
 
 
 class ImportReceiptMixin:
