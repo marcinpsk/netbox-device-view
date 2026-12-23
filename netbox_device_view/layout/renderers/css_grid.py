@@ -7,7 +7,7 @@ CSS in the legacy grid_template_area field.
 
 The output CSS is injected verbatim into a <style> block by the templates,
 exactly as the legacy CSS was.  This means the renderer must produce valid
-CSS that the existing deviceview.html / ports.html templates understand.
+CSS that the existing device_tab.html / ports.html templates understand.
 
 Rendering path
 --------------

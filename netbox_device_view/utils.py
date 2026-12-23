@@ -121,6 +121,54 @@ def get_stylenames_for_device_type(device_type_id):
     return results
 
 
+# A front or rear port is on its face; every other component is on the main grid.
+_TEMPLATE_FACES = {"Front Port": "front", "Rear Port": "rear"}
+# No port of a preview takes a click or the keyboard focus.
+_PREVIEW_PORT = {"role": "img", "tabindex": "-1"}
+
+
+def layout_preview(device_view):
+    """Return the context of inc/layout_preview.html: the layout with the component templates of its device type."""
+    ports = get_stylenames_for_device_type(device_view.device_type_id)
+    faces = {None: [], "front": [], "rear": []}
+    for port in ports:
+        faces[_TEMPLATE_FACES.get(port["kind"])].append(port)
+    try:
+        # The SVG also shows a key that has no component template.
+        if device_view.has_yaml_layout:
+            return {"svg": _preview_svg(device_view, faces)}
+        css = get_css_for_device_view(device_view)
+    except LayoutParseError as exc:
+        return {"layout_error": str(exc)}
+    names = ((None, ""), ("front", "Front"), ("rear", "Rear"))
+    return {
+        "css": css,
+        "height": device_height_px(device_view.device_type),
+        "grids": [(name, faces[face]) for face, name in names if faces[face]],
+    }
+
+
+def _preview_svg(device_view, faces):
+    layout = parse_layout(device_view.yaml_layout)
+    cells = {}
+    for face, keys in drawn_keys(layout).items():
+        names = {p["stylename"]: p["name"] for p in (*faces[None], *faces[face])}
+        # A key without a component template keeps the look of a missing component.
+        cells[face] = {
+            key: (
+                PortCell(
+                    classes=("bg-secondary",),
+                    attributes={**_PREVIEW_PORT, "data-connection-state": ENABLED},
+                    title=names[key],
+                )
+                if key in names
+                else PortCell(attributes=_PREVIEW_PORT)
+            )
+            for key in keys
+        }
+    return render_svg(layout, cells=cells, id_prefix=f"dv-p{device_view.pk}")
+
+
 def device_height_px(device_type):
     """Return the CSS pixel height for a device grid based on u_height.
 

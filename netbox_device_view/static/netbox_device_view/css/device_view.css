@@ -56,6 +56,21 @@
 	outline: 1px dashed #495057;
 }
 
+/* The preview of a layout has no links. */
+.dv-preview .dv-port,
+.dv-preview .device-view-port {
+	cursor: default;
+}
+
+.dv-preview .device-view-port {
+	border: 1px solid #ccc;
+	border-radius: 3px;
+}
+
+.dv-preview .deviceview + .deviceview {
+	margin-top: 10px;
+}
+
 .port-names-section {
     clear: both;
     margin-top: 5rem;
