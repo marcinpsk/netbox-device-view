@@ -213,22 +213,22 @@ class BrowserTests(MixedChassisTestCase):
         kinds = {}
         for text, _link, element in members(content):
             names = element.xpath(
-                ".//span[@class='dv-art-face-name']"
+                ".//span[@class='dv-panel-title']"
                 "[not(ancestor::div[contains(@class, 'dv-art-focus')])]/text()"
             )
-            if names:
+            if names != ["Layout"]:
                 kinds[text.split()[0]] = ("part", names)
             elif element.xpath(".//div[@id='dv-svg-wrapper-3']"):
-                kinds[text.split()[0]] = ("svg", [])
+                kinds[text.split()[0]] = ("svg", names)
             else:
                 [grid] = element.xpath(".//div[contains(@class, 'deviceview')]")
-                kinds[text.split()[0]] = (grid.get("class"), [])
+                kinds[text.split()[0]] = (grid.get("class"), names)
         self.assertEqual(
             kinds,
             {
                 "sw2": ("part", ["Front", "Rear"]),
-                "sw4": ("deviceview area d4", []),
-                "sw3": ("svg", []),
+                "sw4": ("deviceview area d4", ["Layout"]),
+                "sw3": ("svg", ["Layout"]),
                 "sw1": ("part", ["Front", "Rear"]),
                 "sw5": ("part", ["Schematic"]),
             },

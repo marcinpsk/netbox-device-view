@@ -2,10 +2,10 @@
 {% include 'netbox_device_view/inc/device_view_head.html' %}
 {% endblock %}
 {% block content %}
-<div class="card">
-	<h2 class="card-header">Deviceview {{ panel_title }}</h2>
+<div class="card" id="device-view-panel">
+	<h2 class="card-header">Device View {{ panel_title }}</h2>
 	<div class="card-body">
-		{% include 'netbox_device_view/inc/device_view_panels.html' %}
+		{% include 'netbox_device_view/inc/device_view_panels.html' with options_target='#device-view-panel' %}
 	</div>
 </div>
 {% endblock %}

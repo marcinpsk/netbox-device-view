@@ -217,7 +217,7 @@ class PageCell:
     # None for an ambiguous key: it links to no single component.
     href: str | None
     classes: tuple[str, ...]
-    # The cable colour, when the Cable Colors option is on.
+    # The cable colour, when the Cable colors option is on.
     fill: str | None
     details: Details
     enabled: bool | None = None
@@ -443,13 +443,16 @@ def has_device_view(obj, user):
     return any(member.shown for member in resolve_members(obj, user))
 
 
-def device_view_context(obj, user, cable_colors=False):
-    """Return the render context for the device view of ``obj`` that ``user`` sees, or None without one.
+def device_view_context(obj, request):
+    """Return the render context for the device view of ``obj`` that the user sees, or None without one.
 
+    ``?cable_colors=on`` fills the ports of a layout with the colours of their cables.
     Each member resolves alone: its active artwork, else its layout, else a
     schematic. The ``layout_error`` of a member panel holds the parse error of
     a stored layout that does not parse.
     """
+    user = request.user
+    cable_colors = request.GET.get("cable_colors") == "on"
     members = resolve_members(obj, user)
     if not any(member.shown for member in members):
         return None
@@ -466,4 +469,5 @@ def device_view_context(obj, user, cable_colors=False):
         "uses_css": any(panel.css is not None for panel in panels),
         "uses_layout": not all(panel.part for panel in panels),
         "artwork_legend": legend(),
+        "cable_colors": cable_colors,
     }

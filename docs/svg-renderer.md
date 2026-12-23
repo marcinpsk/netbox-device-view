@@ -47,7 +47,7 @@ The partial state is shown with:
 
 ### Cable colour mode
 
-The **Cable Colors** checkbox on the device view page toggles cable colour mode. When enabled:
+The **Cable colors** switch above the panels toggles cable colour mode. When enabled:
 
 - Each port is filled with the hex colour of its attached cable
 - Ports with a cable that has no colour set are shown with a grey/black diagonal stripe pattern

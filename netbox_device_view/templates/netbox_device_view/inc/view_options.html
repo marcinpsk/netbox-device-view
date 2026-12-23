@@ -1,0 +1,14 @@
+{# The options of all panels: ``options_target`` is the fragment that a reload scrolls to, or empty. #}
+{% load i18n %}
+<form method="get" action="{{ options_target }}" class="dv-options">
+	<label class="form-check form-switch mb-0" title="{% trans 'While on, a click on a connector shows its details instead of the component' %}">
+		<input type="checkbox" role="switch" class="form-check-input" data-dv-details-mode autocomplete="off">
+		<span class="form-check-label">{% trans "Show details on click" %}</span>
+	</label>
+	{% if uses_layout %}
+	<label class="form-check form-switch mb-0" title="{% trans 'Fill each port of a layout with the colour of its cable' %}">
+		<input type="checkbox" role="switch" class="form-check-input" name="cable_colors" value="on" autocomplete="off" onchange="this.form.submit()"{% if cable_colors %} checked{% endif %}>
+		<span class="form-check-label">{% trans "Cable colors" %}</span>
+	</label>
+	{% endif %}
+</form>
