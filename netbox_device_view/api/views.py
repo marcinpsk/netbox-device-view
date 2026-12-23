@@ -231,23 +231,13 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
         yield
 
     def perform_bulk_update(self, objects, update_data, partial):
-        update_data = self._by_id(update_data)
+        update_data = _by_id(update_data)
         selected = list(objects)
         if not NETBOX_LOCKS_ROWS and {row.pk for row in selected} != set(update_data):
             raise AbortRequest(models.OVERRIDE_CHANGED)
         return super().perform_bulk_update(
             self._locked_rows(objects, selected), update_data, partial
         )
-
-    @staticmethod
-    def _by_id(update_data):
-        # NetBox 4.5 and 4.6 key update_data by the raw id of the request, and look it up by the integer.
-        serializer = BulkOperationSerializer(
-            data=[{"id": pk} for pk in update_data], many=True
-        )
-        serializer.is_valid(raise_exception=True)
-        ids = [o["id"] for o in serializer.validated_data]
-        return dict(zip(ids, update_data.values(), strict=True))
 
     def _locked_rows(self, objects, selected):
         """Yield each row after its locks, read again; remember why a row must not be written."""
