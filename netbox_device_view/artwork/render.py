@@ -59,6 +59,8 @@ _NOT_XML = dict.fromkeys(
 _OCCUPIED = "-occupied-"
 _FOCUS = "-focus-"
 _SHAPE = "-shape-"
+# A definition in a group can take these properties of the group with an explicit inherit.
+_NOT_INHERITED = ("clip-path", "display", "stop-color", "stop-opacity")
 # The properties that can hide paint; the focus ring copy drops them and paints black.
 _PAINT = frozenset(
     {"fill", "stroke", "opacity", "fill-opacity", "stroke-opacity", "visibility"}
@@ -272,7 +274,10 @@ def _move_zero_opacity(elements):
             elif child.tag not in (_TITLE, f"{{{SVG_NS}}}desc"):
                 # A use can draw this child elsewhere, so a group around it takes the opacity.
                 if hidden is None:
-                    hidden = etree.Element(f"{{{SVG_NS}}}g", opacity="0")
+                    hidden = etree.Element(
+                        f"{{{SVG_NS}}}g",
+                        {**dict.fromkeys(_NOT_INHERITED, "inherit"), "opacity": "0"},
+                    )
                     child.addprevious(hidden)
                 hidden.append(child)
 

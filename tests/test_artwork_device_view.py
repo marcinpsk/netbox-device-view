@@ -835,6 +835,20 @@ class CableOccupancyTests(ArtworkTestCase):
         self.assert_only_the_copies_show(drawn["con-eth1"], 2)
         self.assertTrue(is_transparent(drawn["bay-nm"]))
 
+    def test_a_definition_inherits_from_its_group_with_an_opacity_of_zero(self):
+        drawn = self.draw(
+            '<g opacity="0" stop-color="#f00" stop-opacity="0.5" display="none"'
+            ' clip-path="url(#outer)"><linearGradient id="paint"><stop offset="0"/>'
+            '</linearGradient><rect id="con-eth1" width="12" height="10"/></g>'
+            '<clipPath id="outer"><rect width="9" height="9"/></clipPath>'
+            '<rect id="painted" width="4" height="4" fill="url(#paint)"/>'
+        )
+        hidden = drawn["paint"].getparent()
+        self.assertEqual(hidden.get("opacity"), "0")
+        # These properties do not inherit by default, so the group between must pass them on.
+        for name in ("stop-color", "stop-opacity", "display", "clip-path"):
+            self.assertEqual(hidden.get(name), "inherit", name)
+
     def test_a_use_draws_its_target_out_of_a_group_with_an_opacity_of_zero(self):
         drawn = self.draw(
             '<g opacity="0"><symbol id="led"><circle r="2"/></symbol>'
