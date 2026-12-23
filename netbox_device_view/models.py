@@ -544,6 +544,14 @@ class BindingOverride(ChangeLoggedModel):
                 .order_by()
                 .values_list(f"{spec.type_field}_id", flat=True)
             )
+            # A deletion of the scope removes this row before the scope, and takes no type lock.
+            list(
+                type(self)
+                .objects.select_for_update(nowait=True, of=("self",))
+                .filter(pk=self.pk)
+                .order_by()
+                .values_list("pk")
+            )
         except OperationalError as exc:
             raise AbortRequest(SCOPE_BUSY) from exc
         if current != [hardware_type.pk]:

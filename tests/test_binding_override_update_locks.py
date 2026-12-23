@@ -18,6 +18,7 @@ from netbox_device_view.models import (
 )
 
 from .permissions import grant
+from .test_artwork_import_concurrency import backend_pid, blocking_pids
 from .test_binding_override_api import DETAIL as API_DETAIL
 from .test_binding_override_api import LIST as API_LIST
 from .test_binding_override_delete_locks import REPLACEMENT, OverrideLockTestCase
@@ -262,6 +263,69 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
             self.delete_the_override()
         finally:
             connection.close()
+
+
+class DeviceDeletionTests(OverrideUpdateTestCase):
+    """A deletion of the device removes the override first, then the device, without the type lock."""
+
+    def assert_rejects_during_the_deletion(self, request, status_code):
+        removed, finished = threading.Event(), threading.Event()
+        errors = []
+        self.pids["request"] = backend_pid()
+
+        def wait_for_the_request(execute, sql, params, many, context):
+            if sql.startswith('DELETE FROM "dcim_device"'):
+                removed.set()
+                # Go on when the request ends or waits for this transaction.
+                while not finished.wait(0.05) and self.pids[
+                    "deletion"
+                ] not in blocking_pids(self.pids["request"]):
+                    pass
+            return execute(sql, params, many, context)
+
+        def delete_the_device():
+            try:
+                self.pids["deletion"] = backend_pid()
+                with connection.execute_wrapper(wait_for_the_request):
+                    Device.objects.get(pk=self.device.pk).delete()
+            except Exception as exc:  # noqa: BLE001  (the test checks the outcome)
+                errors.append(exc)
+            finally:
+                removed.set()
+                connection.close()
+
+        self.set_lock_timeout("'20s'")
+        self.addCleanup(self.set_lock_timeout, "DEFAULT")
+        thread = threading.Thread(target=delete_the_device)
+        thread.start()
+        try:
+            self.assertTrue(removed.wait(20), "the deletion did not reach the device")
+            response = request()
+        finally:
+            finished.set()
+            thread.join(30)
+
+        self.assertEqual(errors, [])
+        self.assertContains(response, str(SCOPE_BUSY), status_code=status_code)
+        self.assertFalse(Device.objects.filter(pk=self.device.pk).exists())
+        self.assertFalse(BindingOverride.objects.filter(pk=self.override.pk).exists())
+
+    def test_an_api_patch_is_rejected(self):
+        self.assert_rejects_during_the_deletion(self.api_patch(bindings=EDITED), 400)
+
+    def test_an_api_bulk_patch_is_rejected(self):
+        self.assert_rejects_during_the_deletion(
+            self.api_bulk_patch(bindings=EDITED), 400
+        )
+
+    def test_a_page_edit_is_rejected(self):
+        self.assert_rejects_during_the_deletion(self.page_edit(), 200)
+
+    def test_an_api_delete_is_rejected(self):
+        client = self.api()
+        self.assert_rejects_during_the_deletion(
+            lambda: client.delete(reverse(API_DETAIL, args=[self.override.pk])), 400
+        )
 
 
 class BulkErrorTests(OverrideUpdateTestCase):
