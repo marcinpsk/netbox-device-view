@@ -91,6 +91,20 @@ class DeviceViewPageTests(ResolverTestBase):
             ],
         )
 
+    def test_the_css_of_a_layout_cannot_close_the_style_element(self):
+        DeviceView.objects.update(
+            yaml_layout="",
+            grid_template_area='.deviceview.area{grid-template-areas:"gi-1";}'
+            "</style><script>window.injected = 1</script>",
+        )
+        tab = self.client.get(
+            reverse("dcim:device_deviceview", args=[self.device.pk])
+        ).content.decode()
+        for name, content in (("page", self.page()), ("tab", tab)):
+            with self.subTest(name), browser_page(content) as page:
+                self.assertIn(".deviceview.area{", content)
+                self.assertIsNone(page.evaluate("window.injected ?? null"))
+
     def test_a_wide_preview_scrolls_in_its_card_on_a_narrow_page(self):
         DeviceView.objects.update(yaml_layout="")
         with browser_page(self.page()) as page:
