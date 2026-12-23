@@ -58,8 +58,9 @@
     cursor: pointer;
 }
 
-/* A connector can be hidden artwork, so its shapes take clicks also when hidden. */
-.dv-art-connector * {
+/* A connector can be hidden artwork, so its shapes take clicks and show their title also when hidden. */
+.dv-art-connector *,
+.dv-art-unresolved * {
     pointer-events: all;
 }
 

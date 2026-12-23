@@ -97,6 +97,36 @@ class ArtworkBrowserTests(ArtworkTestCase):
         # The outline filter has its region in the same user space.
         self.assertEqual(offset, 10)
 
+    def test_an_unresolved_connector_without_paint_shows_its_title_on_hover(self):
+        self.store_face(
+            "front.svg",
+            FRONT_SVG.replace(
+                '<rect id="con-r1" x="200" y="10" width="12" height="10" fill="#111"/>',
+                '<rect id="con-r1" x="200" y="10" width="12" height="10" fill="none" stroke="none"/>',
+            ),
+        )
+        self.rear_port.delete()
+        ident = f"dv-o-d{self.device.pk}-front-con-r1"
+        with browser_page(self.tab()) as page:
+            hit = page.evaluate(
+                """ident => {
+                    const box = document.getElementById(ident).getBoundingClientRect();
+                    const found = document.elementFromPoint(
+                        box.x + box.width / 2, box.y + box.height / 2
+                    );
+                    return {
+                        id: found.id,
+                        title: found.closest(".dv-art-unresolved")?.querySelector("title").textContent,
+                        link: found.closest("a") !== null,
+                    };
+                }""",
+                ident,
+            )
+        # The hit is the connector itself, not its marks copy.
+        self.assertEqual(
+            hit, {"id": ident, "title": "No component: Rear port R1", "link": False}
+        )
+
     def test_zoom_keeps_the_point_of_a_narrow_face_at_the_centre(self):
         # At zoom 1 the rear face is 450 px wide and 300 px high in a 500 px wide view.
         self.store_face(
