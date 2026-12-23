@@ -128,7 +128,6 @@ class DataSourceImportSourceForm(forms.Form):
     )
     prefix = forms.CharField(
         required=False,
-        initial="examples/",
         label=_("Directory prefix"),
         help_text=_("Path relative to the source root. Leave empty for the root."),
     )

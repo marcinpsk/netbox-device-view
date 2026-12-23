@@ -88,8 +88,11 @@
                     <td colspan="6" class="text-muted">
                       {% if form.cleaned_data.q %}
                         {% trans "No layout files match the search." %}
+                      {% elif form.cleaned_data.prefix %}
+                        {% blocktrans trimmed with prefix=form.cleaned_data.prefix %}No layout files below {{ prefix }}.{% endblocktrans %}
+                        <a href="?source={{ form.cleaned_data.source.pk }}&amp;prefix=">{% trans "Show the layout files of the whole Data Source" %}</a>
                       {% else %}
-                        {% trans "No layout files below this directory." %}
+                        {% trans "This Data Source has no layout files that you can view." %}
                       {% endif %}
                     </td>
                   </tr>
