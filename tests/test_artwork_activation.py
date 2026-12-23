@@ -119,7 +119,7 @@ class ActivationTests(ActivationTestCase):
         # The control opens a form, so it keeps the semantics of a link.
         self.assertContains(
             page,
-            f'<a href="{reverse(ACTIVATE_URL, args=[self.revision.pk])}" class="btn btn-green">',
+            f'<a href="{reverse(ACTIVATE_URL, args=[self.revision.pk])}" class="btn btn-primary">',
         )
 
         response = self.post()

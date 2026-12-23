@@ -719,10 +719,10 @@ class PermissionTests(ArtworkTestCase):
     def test_an_importer_sees_the_import_button(self):
         grant(self.user, DefinitionRevision, "view", "add")
         self.assertEqual(self.client.get(reverse(IMPORT_URL)).status_code, 200)
-        # The navigation menu links the same URL, so match the list action markup.
+        # The menu links the same URL, so match the list action markup.
         self.assertContains(
             self.client.get(reverse(LIST_URL)),
-            f'<a href="{reverse(IMPORT_URL)}" class="btn btn-primary">',
+            f'<a href="{reverse(IMPORT_URL)}" class="btn btn-cyan">',
             count=1,
         )
 
@@ -730,9 +730,10 @@ class PermissionTests(ArtworkTestCase):
         grant(self.user, DefinitionRevision, "add")
         self.assertEqual(self.client.get(reverse(IMPORT_URL)).status_code, 200)
         self.assertEqual(self.client.get(reverse(SOURCE_IMPORT_URL)).status_code, 200)
-        home = self.client.get(reverse("home"))
-        self.assertContains(home, reverse(IMPORT_URL))
-        self.assertContains(home, reverse(SOURCE_IMPORT_URL))
+        self.assertContains(self.client.get(reverse("home")), reverse(IMPORT_URL))
+        self.assertContains(
+            self.client.get(reverse(IMPORT_URL)), reverse(SOURCE_IMPORT_URL)
+        )
 
     def test_an_importer_without_view_gets_no_revision_links(self):
         grant(self.user, DefinitionRevision, "add")

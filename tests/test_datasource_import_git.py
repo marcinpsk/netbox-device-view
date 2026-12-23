@@ -122,10 +122,17 @@ class GitDataSourceImportTests(TransactionTestCase):
             {"README.md", EXAMPLE_PATH, OUTSIDE_PATH},
         )
 
+        # The form as it opens lists the layouts of every directory.
         prefix = self.client.get(reverse(START_URL)).context["form"]["prefix"].value()
-        self.assertEqual(prefix, "examples/")
+        whole = self.client.get(
+            reverse(START_URL), {"source": source.pk, "prefix": prefix or ""}
+        )
+        self.assertEqual(
+            [datafile.path for datafile in whole.context["page"]],
+            [OUTSIDE_PATH, EXAMPLE_PATH],
+        )
         catalog = self.client.get(
-            reverse(START_URL), {"source": source.pk, "prefix": prefix}
+            reverse(START_URL), {"source": source.pk, "prefix": "examples"}
         )
         self.assertEqual(
             [datafile.path for datafile in catalog.context["page"]], [EXAMPLE_PATH]

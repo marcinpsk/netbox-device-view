@@ -1,33 +1,7 @@
 /* Active artwork: one panel per physical face, the faces one under another. */
 
-.dv-art-part {
+.dv-art-part:not(:last-child) {
     margin-bottom: 1rem;
-}
-
-.dv-art-part.active-device .dv-art-panel {
-    box-shadow: 0 0 0 2px var(--bs-primary, #0d6efd);
-}
-
-.dv-art-panel {
-    border: 1px solid var(--bs-border-color, #dee2e6);
-    border-radius: 0.375rem;
-    overflow: hidden;
-}
-
-.dv-art-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.25rem 0.5rem;
-    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
-}
-
-.dv-art-face-name {
-    font-size: 0.75rem;
-    color: var(--bs-secondary-color, #6c757d);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
 }
 
 /* Each face scrolls and zooms inside its own panel; the script sets --dv-zoom. */
@@ -40,7 +14,7 @@
 
 /* The panel clips its overflow, so the focus ring is drawn inside the viewport. */
 .dv-art-viewport:focus-visible {
-    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline: 2px solid var(--tblr-primary);
     outline-offset: -2px;
 }
 
@@ -66,7 +40,7 @@
 
 /* WebKit paints no outline on an SVG element, so a focused connector also shows its focus ring. */
 .dv-art-connector:focus-visible {
-    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline: 2px solid var(--tblr-primary);
     outline-offset: 1px;
 }
 
@@ -90,7 +64,7 @@
 }
 
 .dv-art-flood-focus {
-    flood-color: var(--bs-primary, #0d6efd);
+    flood-color: var(--tblr-primary);
 }
 
 /* A click on the artwork of a module goes through to its body link, except on a connector or a module inside it. */
@@ -110,7 +84,7 @@
 
 .dv-art-module-body:focus-visible,
 .dv-art-device-body:focus-visible {
-    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline: 2px solid var(--tblr-primary);
     outline-offset: 1px;
 }
 
@@ -121,7 +95,7 @@
 }
 
 .dv-art-focus-frame {
-    stroke: var(--bs-primary, #0d6efd);
+    stroke: var(--tblr-primary);
 }
 
 /* A device or a module without artwork: a schematic of its components and slots. */
@@ -154,13 +128,13 @@
 }
 
 .dv-art-not-recorded > text {
-    fill: var(--bs-secondary-color, #6c757d);
+    fill: var(--tblr-secondary-color);
     font-style: italic;
 }
 
 .dv-art-warnings {
     padding: 0.25rem 0.5rem;
-    border-top: 1px solid var(--bs-border-color, #dee2e6);
+    border-top: 1px solid var(--tblr-border-color);
     color: var(--tblr-warning-text-emphasis, var(--tblr-body-color));
 }
 
@@ -207,7 +181,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 1rem;
-    margin-top: 0.25rem;
+    margin-top: 0.75rem;
 }
 
 .dv-art-swatch {
@@ -231,7 +205,7 @@
 
 .dv-art-nav {
     align-self: start;
-    border: 1px solid var(--bs-border-color, #dee2e6);
+    border: 1px solid var(--tblr-border-color);
     border-radius: 0.375rem;
     padding: 0.25rem;
     font-size: 0.875rem;
@@ -247,7 +221,7 @@
 .dv-art-nav ul ul {
     margin-left: 0.5rem;
     padding-left: 0.5rem;
-    border-left: 1px solid var(--bs-border-color, #dee2e6);
+    border-left: 1px solid var(--tblr-border-color);
 }
 
 .dv-art-nav li {
@@ -283,7 +257,7 @@ button.dv-art-nav-item:hover {
 
 .dv-art-nav-item:focus-visible,
 .dv-art-nav-record:focus-visible {
-    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline: 2px solid var(--tblr-primary);
     outline-offset: -2px;
 }
 
@@ -293,13 +267,13 @@ button.dv-art-nav-item:hover {
 
 /* A module without a focus view: its item opens the module. */
 a.dv-art-nav-link {
-    color: var(--tblr-link-color, var(--bs-link-color));
+    color: var(--tblr-link-color);
 }
 
 .dv-art-nav-note {
     padding-right: 0.5rem;
     font-size: 0.75rem;
-    color: var(--bs-secondary-color, #6c757d);
+    color: var(--tblr-secondary-color);
 }
 
 .dv-art-breadcrumb {
@@ -313,7 +287,7 @@ a.dv-art-nav-link {
     border: 0;
     background: none;
     font: inherit;
-    color: var(--tblr-link-color, var(--bs-link-color));
+    color: var(--tblr-link-color);
     text-align: start;
 }
 
@@ -322,7 +296,7 @@ a.dv-art-nav-link {
 }
 
 .dv-art-crumb:focus-visible {
-    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline: 2px solid var(--tblr-primary);
     outline-offset: 1px;
 }
 

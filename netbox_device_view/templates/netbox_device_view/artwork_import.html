@@ -2,7 +2,9 @@
 {% load form_helpers %}
 {% load i18n %}
 
-{% block title %}{% trans "Import an Artwork Bundle" %}{% endblock %}
+{% block title %}{% trans "Import Artwork" %}{% endblock %}
+
+{% block tabs %}{% include "netbox_device_view/inc/artwork_import_tabs.html" with current="bundle" %}{% endblock %}
 
 {% block content %}
   <div class="row">
@@ -19,7 +21,7 @@
           {% render_field form.bundle %}
           <div class="text-end">
             {% if can_view_list %}
-              <a href="{% url 'plugins:netbox_device_view:definitionrevision_list' %}" class="btn btn-outline-secondary">{% trans "Artwork revisions" %}</a>
+              <a href="{% url 'plugins:netbox_device_view:definitionrevision_list' %}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
             {% endif %}
             <button type="submit" class="btn btn-primary">{% trans "Import" %}</button>
           </div>

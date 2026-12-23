@@ -11,7 +11,7 @@ If either condition is not met, the plugin silently falls back to CSS rendering.
 
 ## Enabling SVG mode
 
-Set **Render Mode → SVG** on the DeviceView edit page. The field is available at *Plugins → Device Views → [edit]*.
+Set **Render Mode → SVG** on the DeviceView edit page. The field is available at *Device Views → Device Views → [edit]*.
 
 !!! note
     Virtual Chassis devices show one panel per member, in rack order. Each member resolves alone: a member whose DeviceView is in SVG mode with a YAML layout shows an SVG panel, and another member can show a CSS grid, artwork or a schematic. See [Virtual Chassis](virtual-chassis.md).
@@ -47,7 +47,7 @@ The partial state is shown with:
 
 ### Cable colour mode
 
-The **Cable Colors** checkbox on the device view page toggles cable colour mode. When enabled:
+The **Cable colors** switch above the panels toggles cable colour mode. When enabled:
 
 - Each port is filled with the hex colour of its attached cable
 - Ports with a cable that has no colour set are shown with a grey/black diagonal stripe pattern

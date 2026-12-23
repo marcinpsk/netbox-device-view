@@ -1,6 +1,6 @@
 # How It Works
 
-To show a layout for a **Device Type**, create a **DeviceView** object (at *Plugins → Device Views → Add*) with either a [YAML layout](layout-yaml.md) or a legacy [CSS layout](layout-css.md). A device type with active artwork needs no DeviceView (see [Activate a revision](artwork-bundles.md#activate-a-revision)).
+To show a layout for a **Device Type**, create a **DeviceView** object (at *Device Views → Device Views → Add*) with either a [YAML layout](layout-yaml.md) or a legacy [CSS layout](layout-css.md). A device type with active artwork needs no DeviceView (see [Activate a revision](artwork-bundles.md#activate-a-revision)).
 
 When you visit a device of that type, the plugin:
 
@@ -57,8 +57,8 @@ In CSS mode, a device outside a virtual chassis shows its front ports and rear p
 
 Each port of the panel has details: the component, its module, enabled or disabled, the cable and its status, marked connected, the path state and the peers, each with a link, and a link to the trace. The details show only the objects that you can view.
 
-- Click **Details** above the panel. While the button is on, a click or a tap on a port opens its details instead of the component.
-- Focus a port with the keyboard and press **Space**. **Enter** opens the component, or its details while **Details** is on.
+- Turn on **Show details on click** above the panels. While it is on, a click or a tap on a port opens its details instead of the component.
+- Focus a port with the keyboard and press **Space**. **Enter** opens the component, or its details while **Show details on click** is on.
 - A click on a port with a shared stylename opens its details, because the port links to no component.
 
 In an SVG layout, a key that no component has is an empty dotted outline. Its details say that no component has the key.
@@ -78,7 +78,7 @@ See [SVG Renderer](svg-renderer.md) for full details on SVG mode.
 
 ## Find device views
 
-The Device Views list (*Plugins → Device Views*) has a quick search and a **Filters** tab. The quick search finds the device views whose device type model or manufacturer name contains the text.
+The Device Views list (*Device Views → Device Views*) has a quick search and a **Filters** tab. The quick search finds the device views whose device type model or manufacturer name contains the text.
 
 The REST API (`GET /api/plugins/device_view/device-view/`) takes the same filters:
 

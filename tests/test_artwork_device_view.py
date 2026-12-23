@@ -302,13 +302,15 @@ class ArtworkTabTests(ArtworkTestCase):
         front, rear = faces(content)
         self.assertNotIn('class="deviceview area', content)
         self.assertEqual(
-            re.findall(r'class="dv-art-face-name">(\w+)<', content), ["Front", "Rear"]
+            re.findall(r'class="dv-panel-title">(\w+)<', content), ["Front", "Rear"]
         )
         self.assertIn(f"dv-o-d{self.device.pk}-front-con-eth1", ids(front))
         self.assertIn(f"dv-o-d{self.device.pk}-rear-con-psu", ids(rear))
         # The faces stack at every width: each panel has a full-width column.
         self.assertEqual(
-            re.findall(r'<div class="([^"]*)">\s*<div class="dv-art-panel"', content),
+            re.findall(
+                r'<div class="([^"]*)">\s*<div class="dv-panel dv-art-panel"', content
+            ),
             ["col-12", "col-12"],
         )
         # Only a virtual chassis marks the current device.

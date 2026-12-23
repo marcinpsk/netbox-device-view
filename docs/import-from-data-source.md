@@ -41,7 +41,7 @@ NetBox's Git backend uses the Python package [`dulwich`](https://www.dulwich.io/
 
 ## Directory conventions
 
-The import reads the files below a **directory prefix**. The prefix is a path relative to the root of the Data Source. The default prefix is `examples/`. For a repository that holds only layouts, use an empty prefix.
+The import reads the files below a **directory prefix**. The prefix is a path relative to the root of the Data Source. Leave it empty for all layout files of the Data Source. Set it when the repository also holds other YAML or CSS files.
 
 The prefix matches whole path components: `examples/` includes `examples/yaml/Cisco/C9300-24T.yaml`, but not `examples-old/C9300-24T.yaml`.
 

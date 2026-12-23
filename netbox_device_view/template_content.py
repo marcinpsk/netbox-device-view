@@ -11,9 +11,7 @@ class DevicePorts(PluginTemplateExtension):
     models = ("dcim.device",)
 
     def page(self):
-        context = device_view_context(
-            self.context["object"], self.context["request"].user
-        )
+        context = device_view_context(self.context["object"], self.context["request"])
         if context is None:
             return ""
 

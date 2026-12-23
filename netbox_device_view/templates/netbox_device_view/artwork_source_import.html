@@ -3,7 +3,9 @@
 {% load helpers %}
 {% load i18n %}
 
-{% block title %}{% trans "Import Artwork from a Data Source" %}{% endblock %}
+{% block title %}{% trans "Import Artwork" %}{% endblock %}
+
+{% block tabs %}{% include "netbox_device_view/inc/artwork_import_tabs.html" with current="source" %}{% endblock %}
 
 {% block content %}
   <div class="row">
@@ -15,7 +17,7 @@
       {% include "netbox_device_view/inc/artwork_import_results.html" %}
       {% if source %}
         <div class="card mb-3">
-          <h2 class="card-header">{% trans "Data Source" %}</h2>
+          <h2 class="card-header">{% trans "Selected Data Source" %}</h2>
           <table class="table table-hover attr-table mb-0">
             <tr>
               <th scope="row">{% trans "Name" %}</th>
@@ -56,13 +58,13 @@
       {% endif %}
       <form method="post" class="card">
         {% csrf_token %}
-        <h2 class="card-header">{% trans "Import" %}</h2>
+        <h2 class="card-header">{% trans "Source" %}</h2>
         <div class="card-body">
           {% render_field form.data_source %}
           {% render_field form.prefix %}
           <div class="text-end">
             {% if can_view_list %}
-              <a href="{% url 'plugins:netbox_device_view:definitionrevision_list' %}" class="btn btn-outline-secondary">{% trans "Artwork revisions" %}</a>
+              <a href="{% url 'plugins:netbox_device_view:definitionrevision_list' %}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
             {% endif %}
             <button type="submit" name="_select" class="btn btn-outline-primary" formnovalidate>{% trans "Show Data Source" %}</button>
             <button type="submit" class="btn btn-primary">{% trans "Import" %}</button>

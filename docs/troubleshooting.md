@@ -4,7 +4,7 @@
 
 No DeviceView exists for this device's type.
 
-Go to *Plugins → Device Views → Add* and create one for the device type.
+Go to *Device Views → Device Views → Add* and create one for the device type.
 
 ---
 

@@ -241,7 +241,7 @@ class ImportWorkflowTests(DataSourceImportTestBase):
 
         start = self.client.get(reverse(START_URL))
         self.assertContains(start, "Layouts")
-        self.assertContains(start, 'value="examples/"')
+        self.assertFalse(start.context["form"]["prefix"].value())
 
         catalog = self.client.get(
             reverse(START_URL), {"source": self.source.pk, "prefix": "examples/"}
@@ -359,7 +359,8 @@ class CatalogTests(DataSourceImportTestBase):
         response = self.client.get(
             reverse(START_URL), {"source": self.source.pk, "prefix": "nothing/"}
         )
-        self.assertContains(response, "No layout files below this directory.")
+        self.assertContains(response, "No layout files below nothing/.")
+        self.assertContains(response, f'href="?source={self.source.pk}&amp;prefix="')
         self.assertNotContains(response, "Assign device types")
 
     def test_datafile_hidden_by_permission_constraint_is_not_readable(self):

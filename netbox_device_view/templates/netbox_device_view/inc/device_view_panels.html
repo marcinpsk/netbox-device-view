@@ -1,28 +1,36 @@
 {# The panels of a device view, one per member in rack order. utils.device_view_context() gives the context and the state of every port. #}
 {% load i18n %}
+<div data-dv-details-scope>
+{% include 'netbox_device_view/inc/view_options.html' %}
 {% for panel in device_panels %}
 {% if panel.part %}
 {# Outside spaceless: it would remove the spaces between the tspan elements of the artwork. #}
 {% include 'netbox_device_view/inc/device_view_artwork.html' with part=panel.part %}
 {% else %}
-<div class="dv-layout{% if chassis and panel.current %} active-device{% endif %}" data-dv-details-scope>
+<div class="dv-layout{% if chassis and panel.current %} active-device{% endif %}">
 {% if chassis %}{% include 'netbox_device_view/inc/member_label.html' %}{% endif %}
-{% if not panel.layout_error %}<div class="dv-layout-toolbar">{% include 'netbox_device_view/inc/details_toggle.html' %}</div>{% endif %}
 {% spaceless %}
 {% if panel.layout_error %}
 {% include 'netbox_device_view/inc/layout_error.html' with layout_error=panel.layout_error %}
 {% elif panel.use_svg %}
 {% if panel.svg %}
-<div class="dv-svg-wrapper"
-	id="dv-svg-wrapper-{{ panel.key }}"
-	data-device="{{ panel.key }}">
-	{% autoescape off %}{{ panel.svg }}{% endautoescape %}
+<div class="dv-panel">
+	<div class="dv-panel-header"><span class="dv-panel-title">{% trans "Layout" %}</span></div>
+	<div class="dv-panel-body">
+		<div class="dv-svg-wrapper"
+			id="dv-svg-wrapper-{{ panel.key }}"
+			data-device="{{ panel.key }}">
+			{% autoescape off %}{{ panel.svg }}{% endautoescape %}
+		</div>
+	</div>
 </div>
 {% for details in panel.details %}{% include 'netbox_device_view/inc/connector_details.html' %}{% endfor %}
 {% endif %}
 {% else %}
-{% for switch, cells in panel.grids.items %}{% if not chassis %} Device
-{{switch}}{% endif %}
+{% for switch, cells in panel.grids.items %}
+<div class="dv-panel">
+<div class="dv-panel-header"><span class="dv-panel-title">{% if switch == "Front" or switch == "Rear" %}{{ switch }}{% else %}{% trans "Layout" %}{% endif %}</span></div>
+<div class="dv-panel-body">
 <div
 	class="deviceview area d{{switch}}{% for module in panel.modules %} module{{module.module_type.model}}{% endfor %}"
 >
@@ -41,6 +49,8 @@
 	</a>
 	{% endfor %}
 </div>
+</div>
+</div>
 {% for cell in cells %}{% include 'netbox_device_view/inc/connector_details.html' with details=cell.details %}{% endfor %}
 {% endfor %}
 {% endif %}
@@ -48,6 +58,7 @@
 </div>
 {% endif %}
 {% endfor %}
+</div>
 {% if uses_artwork %}
 {# Each mark has a pattern, so no fact depends on colour alone; each connector title names every fact. #}
 <ul class="dv-art-legend list-unstyled small text-muted mb-0" aria-label="{% trans 'Connector marks' %}">
