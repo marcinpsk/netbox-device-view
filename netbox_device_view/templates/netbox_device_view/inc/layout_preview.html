@@ -1,0 +1,19 @@
+{# A layout with the component templates of its device type: ``preview`` comes from utils.layout_preview(). #}
+{% load i18n %}
+{% if preview.layout_error %}
+{% include 'netbox_device_view/inc/layout_error.html' with layout_error=preview.layout_error %}
+{% else %}
+<p class="text-muted small">{% trans "The ports are the component templates of the device type; a dotted outline has no template. The Device View tab of a device shows its own ports and their state." %}</p>
+<div class="dv-preview">
+{% if preview.svg %}
+<div class="dv-svg-wrapper">{% autoescape off %}{{ preview.svg }}{% endautoescape %}</div>
+{% endif %}
+{% for name, ports in preview.grids %}
+<div class="deviceview area{% if name %} d{{ name }}{% endif %}">
+	{% for port in ports %}<span class="device-view-port bg-secondary" title="{{ port.name }}" style="grid-area: {{ port.stylename }}"></span>{% endfor %}
+</div>
+{% empty %}{% if not preview.svg %}
+<p class="text-muted mb-0">{% trans "The device type has no component templates, so there is no preview of this CSS layout." %}</p>
+{% endif %}{% endfor %}
+</div>
+{% endif %}
