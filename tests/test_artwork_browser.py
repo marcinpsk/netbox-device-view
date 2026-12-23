@@ -34,16 +34,14 @@ class ArtworkBrowserTests(ArtworkTestCase):
         ).save()
         self.activate()
 
-    def test_the_outline_of_a_connector_without_paint_shows_in_the_browser(self):
-        unpainted = (
-            '<rect id="con-eth1" width="12" height="10" fill="none" stroke="none"/>'
-        )
+    def assert_outline_shows(self, connector):
+        """Check that the browser draws the occupied outline when ``connector`` is in the place of con-eth1."""
         self.store_face(
             "front.svg",
             # The green LED is next to the connector, so it goes.
             FRONT_SVG.replace(
                 '<rect id="con-eth1" width="12" height="10" style="fill:url(#metal);stroke:#000"/>',
-                unpainted,
+                connector,
             ).replace('<use xlink:href="#led" x="5" y="5"/>', ""),
         )
         with browser_page(self.tab()) as page:
@@ -60,9 +58,23 @@ class ArtworkBrowserTests(ArtworkTestCase):
                 }
             )
         data = Image.open(io.BytesIO(png)).convert("RGB").tobytes()
-        pixels = zip(data[0::3], data[1::3], data[2::3], strict=True)
+        pixels = list(zip(data[0::3], data[1::3], data[2::3], strict=True))
         green = [p for p in pixels if p[1] - max(p[0], p[2]) > 60]
         self.assertGreater(len(green), 2 * (box["width"] + box["height"]))
+        return pixels
+
+    def test_the_outline_of_a_connector_without_paint_shows_in_the_browser(self):
+        self.assert_outline_shows(
+            '<rect id="con-eth1" width="12" height="10" fill="none" stroke="none"/>'
+        )
+
+    def test_the_outline_shows_in_a_group_with_an_opacity_of_zero_in_the_browser(self):
+        pixels = self.assert_outline_shows(
+            '<g opacity="0"><rect width="12" height="10" fill="#f00"/>'
+            '<rect id="con-eth1" width="12" height="10" fill="#f00"/></g>'
+        )
+        # The artwork of the group stays transparent.
+        self.assertEqual([p for p in pixels if p[0] - max(p[1], p[2]) > 60], [])
 
     def test_a_transform_list_with_two_commas_moves_the_connector_in_the_browser(self):
         # The profile accepts two commas between transform functions; Chromium ignores such a list.

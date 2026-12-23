@@ -196,10 +196,11 @@ def _size(value: str):
         raise _Invalid("must be a non-negative length")
 
 
-def _fraction(value: str):
+def parse_fraction(value: str) -> float:
     number = _number(value[:-1]) / 100 if value.endswith("%") else _number(value)
     if not 0 <= number <= 1:
         raise _Invalid("must be a number from 0 to 1 or a percentage from 0% to 100%")
+    return number
 
 
 def _miter_limit(value: str):
@@ -501,17 +502,17 @@ _FILL_RULE = _keywords("nonzero evenodd")
 # the CSS Color 4 percentage form as well as a number.
 PROPERTIES: dict[str, Callable[[str], object]] = {
     "fill": _paint,
-    "fill-opacity": _fraction,
+    "fill-opacity": parse_fraction,
     "fill-rule": _FILL_RULE,
     "stroke": _paint,
     "stroke-width": _size,
-    "stroke-opacity": _fraction,
+    "stroke-opacity": parse_fraction,
     "stroke-linecap": _keywords("butt round square"),
     "stroke-linejoin": _keywords("miter round bevel"),
     "stroke-dasharray": _dash_array,
     "stroke-dashoffset": _length,
     "stroke-miterlimit": _miter_limit,
-    "opacity": _fraction,
+    "opacity": parse_fraction,
     "visibility": _keywords("visible hidden collapse"),
     "display": _keywords(
         "inline block list-item run-in compact marker table inline-table"
@@ -521,7 +522,7 @@ PROPERTIES: dict[str, Callable[[str], object]] = {
     "clip-path": _clip_path,
     "clip-rule": _FILL_RULE,
     "stop-color": _stop_color,
-    "stop-opacity": _fraction,
+    "stop-opacity": parse_fraction,
     "font-family": _font_family,
     "font-size": _keywords_or(
         "xx-small x-small small medium large x-large xx-large larger smaller", _size
@@ -550,7 +551,7 @@ ATTRIBUTES: dict[str, Callable[[str], object]] = {
     "gradientTransform": _transform,
     "viewBox": parse_view_box,
     "preserveAspectRatio": _aspect,
-    "offset": _fraction,
+    "offset": parse_fraction,
     "gradientUnits": _UNITS,
     "clipPathUnits": _UNITS,
     "spreadMethod": _keywords("pad reflect repeat"),

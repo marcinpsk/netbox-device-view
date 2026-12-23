@@ -40,7 +40,7 @@ from netbox_device_view.artwork.render import (
     resolve_device,
 )
 from netbox_device_view.artwork.storage import store_blob
-from netbox_device_view.artwork.svg import transform_matrix
+from netbox_device_view.artwork.svg import parse_face, transform_matrix
 from netbox_device_view.models import Association, DefinitionRevision, DeviceView
 
 from .artwork_samples import DEVICE_MANIFEST, bundle, definition
@@ -631,6 +631,16 @@ class ArtworkTabTests(ArtworkTestCase):
         self.assertNotIn(f"dv-o-d{self.device.pk}-front-con-eth1", links(front))
 
 
+def is_transparent(element):
+    """Return True when the element or an ancestor of it has an opacity of zero."""
+    return any(
+        node.get("opacity") is not None
+        and float(node.get("opacity").strip(" %")) == 0
+        or re.search(r"(^|;)opacity:\s*[0.]+%?(;|$)", node.get("style", ""))
+        for node in (element, *element.iterancestors())
+    )
+
+
 class CableOccupancyTests(ArtworkTestCase):
     def setUp(self):
         super().setUp()
@@ -719,6 +729,105 @@ class CableOccupancyTests(ArtworkTestCase):
         self.assertEqual(region, [0, 0, 1760, 88])
         self.assertAlmostEqual(x_radius, radius * 4, places=3)
         self.assertAlmostEqual(y_radius, radius * 2, places=3)
+
+    def draw(self, content, root=""):
+        """Return {id: element} of a front face with ``content``, which the import accepts."""
+        svg = (
+            f'<svg xmlns="{SVG_NS}" viewBox="0 0 440 44" {root}>{content}'
+            '<rect id="bay-nm" x="300" y="5" width="100" height="30"/></svg>'
+        )
+        parse_face("front.svg", svg.encode())
+        self.store_face("front.svg", svg)
+        prefix = f"dv-o-d{self.device.pk}-front-"
+        return {
+            element.get("id").removeprefix(prefix): element
+            for element in faces(self.tab())[0].iter()
+            if element.get("id")
+        }
+
+    def assert_only_the_copies_show(self, connector, count):
+        """Check that a connector is transparent, and that its ``count`` painted copies are not."""
+        self.assertTrue(is_transparent(connector))
+        copies = connector.getparent().findall(f"{{{SVG_NS}}}g[@aria-hidden]")
+        self.assertEqual(len(copies), count)
+        for painted in copies:
+            self.assertFalse(is_transparent(painted), painted.get("class"))
+
+    def test_the_marks_show_in_a_group_with_an_opacity_of_zero(self):
+        for attributes in (
+            'opacity="0"',
+            'opacity=" 0% "',
+            'opacity="-0.0e3"',
+            'style="opacity: 0"',
+            'opacity="1" style="fill:#111;OPACITY:0.0%"',
+        ):
+            with self.subTest(attributes):
+                drawn = self.draw(
+                    f'<g id="group" {attributes}><title>Ports</title>'
+                    '<rect id="decoy" width="4" height="4"/>'
+                    '<rect id="con-eth1" width="12" height="10"/></g>'
+                )
+                self.assert_only_the_copies_show(drawn["con-eth1"], 2)
+                self.assertTrue(is_transparent(drawn["decoy"]))
+                # A browser shows the title only as a child of its group.
+                self.assertEqual(drawn["group"][0].text, "Ports")
+                self.assertEqual(
+                    drawn["group"].get("style"),
+                    "fill:#111" if "fill" in attributes else None,
+                )
+
+    def test_the_marks_show_in_nested_groups_with_several_connectors(self):
+        drawn = self.draw(
+            '<rect id="before" width="4" height="4"/>'
+            '<g opacity="0"><rect id="first" width="4" height="4" opacity="1"/>'
+            '<g style="opacity:0.5;fill:#111"><g opacity="0%">'
+            '<rect id="con-eth1" width="12" height="10" style="opacity:0.7;fill:red"/>'
+            '<circle id="second" r="2"/></g><rect id="third" width="1" height="1"/></g>'
+            '<g id="con-r1" opacity="inherit"><rect width="12" height="10"/></g>'
+            '<rect id="fourth" width="4" height="4"/></g>'
+        )
+        self.assert_only_the_copies_show(drawn["con-eth1"], 2)
+        self.assert_only_the_copies_show(drawn["con-r1"], 1)
+        for ident in ("first", "second", "third", "fourth"):
+            self.assertTrue(is_transparent(drawn[ident]), ident)
+        self.assertFalse(is_transparent(drawn["before"]))
+        self.assertEqual(drawn["con-eth1"].get("style"), "fill:red")
+
+    def test_the_marks_show_in_a_face_with_an_opacity_of_zero(self):
+        drawn = self.draw(
+            '<rect id="con-eth1" width="12" height="10"/>', root='opacity="0"'
+        )
+        self.assert_only_the_copies_show(drawn["con-eth1"], 2)
+        self.assertTrue(is_transparent(drawn["bay-nm"]))
+
+    def test_a_use_draws_its_target_out_of_a_group_with_an_opacity_of_zero(self):
+        drawn = self.draw(
+            '<g opacity="0"><symbol id="led"><circle r="2"/></symbol>'
+            '<rect id="lamp" width="4" height="4"/>'
+            '<rect id="con-eth1" width="12" height="10"/></g>'
+            '<use href="#led"/><use href="#lamp"/>'
+        )
+        self.assert_only_the_copies_show(drawn["con-eth1"], 2)
+        self.assertTrue(is_transparent(drawn["lamp"]))
+        # A use draws the target with its own opacity, without the opacity of its group.
+        for ident in ("led", "lamp"):
+            self.assertIsNone(drawn[ident].get("opacity"), ident)
+
+    def test_a_partly_transparent_group_keeps_its_opacity(self):
+        for attributes in (
+            {"opacity": "0.001"},
+            {"opacity": "0", "style": "opacity:1%"},
+        ):
+            with self.subTest(attributes):
+                markup = " ".join(f'{k}="{v}"' for k, v in attributes.items())
+                drawn = self.draw(
+                    f'<g id="group" {markup}>'
+                    '<rect id="con-eth1" width="12" height="10"/></g>'
+                )
+                group = dict(drawn["group"].attrib)
+                self.assertTrue(group.pop("id").endswith("-front-group"))
+                self.assertEqual(group, attributes)
+                self.assertIsNone(drawn["con-eth1"].get("opacity"))
 
 
 class DamagedArtworkTests(ArtworkTestCase):
