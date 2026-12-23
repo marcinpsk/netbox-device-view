@@ -31,6 +31,7 @@ from .svg import (
     XLINK_NS,
     canonical_transform,
     multiply,
+    parse_fraction,
     parse_view_box,
     safe_parser,
     transform_matrix,
@@ -207,6 +208,7 @@ def _face_svg(data: bytes, prefix: str, connectors: list[Connector]) -> SafeStri
             value = element.get(name)
             if value is not None:
                 element.set(name, canonical_transform(value))
+    _move_zero_opacity(elements)
     view_box = parse_view_box(root.get("viewBox").strip())
     for name in ("x", "y", "width", "height"):
         root.attrib.pop(name, None)
@@ -230,6 +232,68 @@ def _face_svg(data: bytes, prefix: str, connectors: list[Connector]) -> SafeStri
         root.insert(0, defs)
     # lxml escapes text and attribute values, so the markup holds no stored bytes as they are.
     return mark_safe(etree.tostring(_unprefixed(root), encoding="unicode"))
+
+
+def _move_zero_opacity(elements):
+    """Move an opacity of zero from each group around a connector to its children.
+
+    The artwork draws the same, and the painted copies next to the connector show.
+    """
+    connectors = {e for ident, e in elements.items() if ident.startswith("con-")}
+    # The connectors and their ancestors, each ancestor before what it holds.
+    path = dict.fromkeys(
+        node
+        for connector in connectors
+        for node in (*reversed(list(connector.iterancestors())), connector)
+    )
+    for group in path:
+        if group in connectors or not _has_zero_opacity(group):
+            continue
+        _drop_properties(group, {"opacity"})
+        hidden = None
+        for child in list(group.iterchildren(etree.Element)):
+            if child in path:
+                _drop_properties(child, {"opacity"})
+                child.set("opacity", "0")
+                hidden = None
+            elif child.tag not in (_TITLE, f"{{{SVG_NS}}}desc"):
+                # A use can draw this child elsewhere, so a group around it takes the opacity.
+                if hidden is None:
+                    hidden = etree.Element(f"{{{SVG_NS}}}g", opacity="0")
+                    child.addprevious(hidden)
+                hidden.append(child)
+
+
+def _has_zero_opacity(element) -> bool:
+    value = element.get("opacity", "1")
+    for declaration in _declarations(element.get("style", "")):
+        if declaration.lower_name == "opacity":
+            value = tinycss2.serialize(declaration.value)
+    value = value.strip()
+    return value != "inherit" and parse_fraction(value) == 0
+
+
+def _declarations(style: str):
+    return tinycss2.parse_declaration_list(
+        style, skip_comments=True, skip_whitespace=True
+    )
+
+
+def _drop_properties(element, names):
+    """Remove the properties ``names`` from the attributes and the style of ``element``."""
+    for name in names:
+        element.attrib.pop(name, None)
+    style = element.get("style")
+    if style is not None:
+        kept = ";".join(
+            f"{declaration.lower_name}:{tinycss2.serialize(declaration.value)}"
+            for declaration in _declarations(style)
+            if declaration.lower_name not in names
+        )
+        if kept:
+            element.set("style", kept)
+        else:
+            del element.attrib["style"]
 
 
 def _unprefixed(element, parent=None):
@@ -259,14 +323,11 @@ def _rewrite_references(element, prefix: str):
 
 
 def _rewrite_style(style: str, prefix: str) -> str:
-    declarations = tinycss2.parse_declaration_list(
-        style, skip_comments=True, skip_whitespace=True
-    )
     return ";".join(
         declaration.lower_name
         + ":"
         + "".join(_style_token(token, prefix) for token in declaration.value)
-        for declaration in declarations
+        for declaration in _declarations(style)
     )
 
 
@@ -327,22 +388,8 @@ def _shape(element, defs, prefix):
     for text in list(shape.iterdescendants(_TITLE, f"{{{SVG_NS}}}desc")):
         _remove_keeping_tail(text)
     for node in shape.iter(etree.Element):
-        for name in ("id", *_PAINT):
-            node.attrib.pop(name, None)
-        style = node.get("style")
-        if style is not None:
-            declarations = tinycss2.parse_declaration_list(
-                style, skip_comments=True, skip_whitespace=True
-            )
-            kept = ";".join(
-                f"{declaration.lower_name}:{tinycss2.serialize(declaration.value)}"
-                for declaration in declarations
-                if declaration.lower_name not in _PAINT
-            )
-            if kept:
-                node.set("style", kept)
-            else:
-                del node.attrib["style"]
+        node.attrib.pop("id", None)
+        _drop_properties(node, _PAINT)
     # A use draws with the paint of its target, so the copy refers to a target without paint.
     root = element.getroottree().getroot()
     for use in shape.iter(_USE):
