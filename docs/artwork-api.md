@@ -127,7 +127,7 @@ A virtual chassis member gets `"schematic"` when its device type has no active a
 | `svg_layout_required` | No active artwork, and the `DeviceView` has no YAML layout. |
 | `invalid_layout` | No active artwork, and the YAML layout does not parse. |
 | `damaged_artwork` | A stored file of the revision that the part uses (its pin, else the active revision of its type) is missing or does not match its digest. Import the revision again to repair it. |
-| `artwork_error` | Drawing the active revision failed with an unexpected error, for example a stored file that storage cannot read. The NetBox log has the error. |
+| `artwork_error` | Drawing the revision that the part uses failed with an unexpected error, for example a stored file that storage cannot read. The NetBox log has the error. |
 
 ### Artwork
 
