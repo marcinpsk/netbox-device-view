@@ -597,6 +597,30 @@ class SourcePermissionTests(SourceTestCase):
             ],
         )
 
+    def test_the_query_reads_no_bytes_of_an_import_that_the_state_rejects(self):
+        def payloads():
+            return [
+                row["payload"] for row in capture._files(self.user, self.source, "")
+            ]
+
+        self.sync()
+        self.assertNotIn(None, payloads())
+        runs = SourceSyncRun.objects.filter(source=self.source)
+        finished = runs.first().finished
+        runs.update(finished=None)
+        self.assertEqual(set(payloads()), {None})
+        runs.update(finished=finished)
+        sources = DataSource.objects.filter(pk=self.source.pk)
+        sources.update(status=DataSourceStatusChoices.FAILED)
+        self.assertEqual(set(payloads()), {None})
+        sources.update(status=DataSourceStatusChoices.COMPLETED)
+        runs.delete()
+        self.assertEqual(set(payloads()), {None})
+        self.sync()
+        self.assertNotIn(None, payloads())
+        self.limited_to_yaml_files()
+        self.assertEqual(set(payloads()), {None})
+
     def test_a_source_the_user_cannot_view_is_not_offered(self):
         self.user = User.objects.create_user(username="limited")
         self.client.force_login(self.user)
