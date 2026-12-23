@@ -2,7 +2,9 @@
 {% load form_helpers %}
 {% load i18n %}
 
-{% block title %}{% trans "Import an Artwork Bundle" %}{% endblock %}
+{% block title %}{% trans "Import Artwork" %}{% endblock %}
+
+{% block tabs %}{% include "netbox_device_view/inc/artwork_import_tabs.html" with current="bundle" %}{% endblock %}
 
 {% block content %}
   <div class="row">

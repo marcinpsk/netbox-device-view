@@ -11,7 +11,7 @@ If either condition is not met, the plugin silently falls back to CSS rendering.
 
 ## Enabling SVG mode
 
-SVG is the default for new device views. For an existing one, set **Render Mode → SVG** on the DeviceView edit page. The field is available at *Plugins → Device Views → [edit]*.
+SVG is the default for new device views. For an existing one, set **Render Mode → SVG** on the DeviceView edit page. The field is available at *Device Views → Device Views → [edit]*.
 
 !!! note
     Virtual Chassis devices show one panel per member, in rack order. Each member resolves alone: a member whose DeviceView is in SVG mode with a YAML layout shows an SVG panel, and another member can show a CSS grid, artwork or a schematic. See [Virtual Chassis](virtual-chassis.md).

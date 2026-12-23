@@ -730,9 +730,10 @@ class PermissionTests(ArtworkTestCase):
         grant(self.user, DefinitionRevision, "add")
         self.assertEqual(self.client.get(reverse(IMPORT_URL)).status_code, 200)
         self.assertEqual(self.client.get(reverse(SOURCE_IMPORT_URL)).status_code, 200)
-        home = self.client.get(reverse("home"))
-        self.assertContains(home, reverse(IMPORT_URL))
-        self.assertContains(home, reverse(SOURCE_IMPORT_URL))
+        self.assertContains(self.client.get(reverse("home")), reverse(IMPORT_URL))
+        self.assertContains(
+            self.client.get(reverse(IMPORT_URL)), reverse(SOURCE_IMPORT_URL)
+        )
 
     def test_an_importer_without_view_gets_no_revision_links(self):
         grant(self.user, DefinitionRevision, "add")
