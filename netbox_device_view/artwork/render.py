@@ -9,7 +9,7 @@ import logging
 import math
 import re
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import tinycss2
 from django.utils.safestring import SafeString, mark_safe
@@ -113,6 +113,18 @@ class Part:
         return self.representation == DAMAGED
 
 
+@dataclass(frozen=True)
+class _FaceTree:
+    """The parsed tree of a face, and the definitions that the renderer adds to it."""
+
+    prefix: str
+    # {stored id: element}
+    elements: dict[str, etree._Element]
+    defs: etree._Element
+    # The stored ids of the elements that have a copy without paint in ``defs``.
+    copied: set[str] = field(default_factory=set)
+
+
 def has_active_artwork(device_type_id) -> bool:
     return Association.objects.filter(device_type=device_type_id).exists()
 
@@ -214,6 +226,7 @@ def _face_svg(data: bytes, prefix: str, connectors: list[Connector]) -> SafeStri
         root.attrib.pop(name, None)
     root.set("class", "dv-art-face")
     defs = etree.Element(f"{{{SVG_NS}}}defs")
+    tree = _FaceTree(prefix, elements, defs)
     for connector in connectors:
         # A connector in title or desc is gone: a browser does not draw it either.
         element = elements.get(connector.key)
@@ -227,7 +240,7 @@ def _face_svg(data: bytes, prefix: str, connectors: list[Connector]) -> SafeStri
                 defs.append(outline)
             ring = _focus_ring(f"{prefix}{_FOCUS}{connector.key}", *space)
             defs.append(ring)
-        _link(element, connector.target, outline, ring, prefix)
+        _link(element, connector.target, outline, ring, tree)
     if len(defs):
         root.insert(0, defs)
     # lxml escapes text and attribute values, so the markup holds no stored bytes as they are.
@@ -338,7 +351,7 @@ def _style_token(token, prefix: str) -> str:
     return tinycss2.serialize([token])
 
 
-def _link(element, state: ComponentState, outline, ring, prefix):
+def _link(element, state: ComponentState, outline, ring, tree):
     """Wrap the connector element in a link to its component."""
     component = state.component
     link = etree.Element(f"{{{SVG_NS}}}a")
@@ -357,13 +370,13 @@ def _link(element, state: ComponentState, outline, ring, prefix):
     link.append(element)
     # A connector can have no paint, so each ring draws a painted copy of its shape.
     if outline is not None:
-        _ring_copy(link, element, outline, "dv-art-occupied-outline", prefix)
+        _ring_copy(link, element, outline, "dv-art-occupied-outline", tree)
     if ring is not None:
         # WebKit paints no outline on an SVG element, so the page CSS shows this ring on focus.
-        _ring_copy(link, element, ring, "dv-art-focus-ring", prefix)
+        _ring_copy(link, element, ring, "dv-art-focus-ring", tree)
 
 
-def _ring_copy(link, element, ring, css_class, prefix):
+def _ring_copy(link, element, ring, css_class, tree):
     """Append to ``link`` a group that draws the ``ring`` filter around a painted copy of ``element``."""
     etree.SubElement(
         link,
@@ -378,10 +391,10 @@ def _ring_copy(link, element, ring, css_class, prefix):
             "visibility": "visible",
             "aria-hidden": "true",
         },
-    ).append(_shape(element, ring.getparent(), prefix))
+    ).append(_shape(element, tree))
 
 
-def _shape(element, defs, prefix):
+def _shape(element, tree):
     """Return a copy of the connector without ids, titles and paint; the ring draws its shape."""
     shape = deepcopy(element)
     shape.tail = None
@@ -391,11 +404,10 @@ def _shape(element, defs, prefix):
         node.attrib.pop("id", None)
         _drop_properties(node, _PAINT)
     # A use draws with the paint of its target, so the copy refers to a target without paint.
-    root = element.getroottree().getroot()
     for use in shape.iter(_USE):
         href = use.get("href")
         if href is not None:
-            use.set("href", f"#{_paintless(root, href[1:], defs, prefix)}")
+            use.set("href", f"#{_paintless(href[1:].removeprefix(tree.prefix), tree)}")
     return shape
 
 
@@ -410,14 +422,14 @@ def _remove_keeping_tail(node) -> None:
     parent.remove(node)
 
 
-def _paintless(root, ident: str, defs, prefix: str) -> str:
-    """Return the id of the copy without paint of element ``ident`` in ``defs``; it makes one copy per element."""
-    copy_id = f"{prefix}{_SHAPE}{ident.removeprefix(prefix)}"
-    if not defs.xpath("*[@id=$ident]", ident=copy_id):
-        [target] = root.xpath("//*[@id=$ident]", ident=ident)
-        copy = _shape(target, defs, prefix)
+def _paintless(ident: str, tree) -> str:
+    """Return the id of the copy without paint of the element with the stored id ``ident``; it makes one copy per element."""
+    copy_id = f"{tree.prefix}{_SHAPE}{ident}"
+    if ident not in tree.copied:
+        tree.copied.add(ident)
+        copy = _shape(tree.elements[ident], tree)
         copy.set("id", copy_id)
-        defs.append(copy)
+        tree.defs.append(copy)
     return copy_id
 
 

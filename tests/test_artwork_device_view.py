@@ -511,6 +511,41 @@ class ArtworkTabTests(ArtworkTestCase):
             f' id="{prefix}-shape-hit"/>',
         )
 
+    def test_the_focus_rings_share_one_copy_of_each_use_target(self):
+        self.store_face(
+            "front.svg",
+            FRONT_SVG.replace(
+                '<rect id="con-eth1" width="12" height="10" style="fill:url(#metal);stroke:#000"/>',
+                '<g id="con-eth1"><use href="#led"/><use href="#pair"/><use href="#led"/></g>',
+            ).replace(
+                '<rect id="con-r1" x="200" y="10" width="12" height="10" fill="#111"/>',
+                '<g id="pair"><use href="#led"/><use href="#lens"/></g>'
+                '<circle id="lens" r="1"/><use id="con-r1" href="#pair"/>',
+            ),
+        )
+        self.activate()
+        page = faces(self.tab())[0]
+        prefix = f"dv-o-d{self.device.pk}-front-"
+        copies = [ident for ident in ids(page) if ident.startswith(f"{prefix}-shape-")]
+        self.assertEqual(
+            copies, [f"{prefix}-shape-{name}" for name in ("led", "lens", "pair")]
+        )
+        self.assertEqual(
+            {
+                key: [
+                    use.get("href").removeprefix(f"#{prefix}")
+                    for use in links(page)[prefix + key].iterfind(
+                        f"{{{SVG_NS}}}g[@class='dv-art-focus-ring']//{{{SVG_NS}}}use"
+                    )
+                ]
+                for key in ("con-eth1", "con-r1")
+            },
+            {
+                "con-eth1": ["-shape-led", "-shape-pair", "-shape-led"],
+                "con-r1": ["-shape-pair"],
+            },
+        )
+
     def test_the_focus_ring_paints_under_an_ancestor_without_paint(self):
         self.store_face(
             "front.svg",
