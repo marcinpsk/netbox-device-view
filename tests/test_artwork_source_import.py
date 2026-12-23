@@ -668,6 +668,19 @@ class SourceApiTests(SourceTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(DefinitionRevision.objects.exists())
 
+    def test_a_source_id_beyond_the_float_range_is_a_field_error(self):
+        # A JSON encoder can write Infinity, so send the raw text.
+        for value in ("1e309", "-1e309"):
+            with self.subTest(value=value):
+                response = self.api().post(
+                    reverse(API_SOURCE_IMPORT),
+                    f'{{"data_source": {value}}}',
+                    content_type="application/json",
+                )
+
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn("data_source", response.json())
+
     def test_ui_and_api_report_the_same_errors(self):
         (self.root / DEVICE_DIR / "rear.svg").unlink()
         self.sync()

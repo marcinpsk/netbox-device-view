@@ -142,8 +142,19 @@ class ArtworkBundleImportForm(forms.Form):
     )
 
 
+class SourceChoiceField(forms.ModelChoiceField):
+    def to_python(self, value):
+        try:
+            return super().to_python(value)
+        except OverflowError:
+            # The JSON number 1e309 is an infinite float, which has no integer value.
+            raise forms.ValidationError(
+                self.error_messages["invalid_choice"], code="invalid_choice"
+            ) from None
+
+
 class ArtworkSourceImportForm(forms.Form):
-    data_source = forms.ModelChoiceField(
+    data_source = SourceChoiceField(
         queryset=None,
         label=_("Data Source"),
         help_text=_("Only enabled Data Sources are listed."),
