@@ -97,6 +97,36 @@ class ArtworkBrowserTests(ArtworkTestCase):
         # The outline filter has its region in the same user space.
         self.assertEqual(offset, 10)
 
+    def test_an_unresolved_connector_without_paint_shows_its_title_on_hover(self):
+        self.store_face(
+            "front.svg",
+            FRONT_SVG.replace(
+                '<rect id="con-r1" x="200" y="10" width="12" height="10" fill="#111"/>',
+                '<rect id="con-r1" x="200" y="10" width="12" height="10" fill="none" stroke="none"/>',
+            ),
+        )
+        self.rear_port.delete()
+        ident = f"dv-o-d{self.device.pk}-front-con-r1"
+        with browser_page(self.tab()) as page:
+            hit = page.evaluate(
+                """ident => {
+                    const box = document.getElementById(ident).getBoundingClientRect();
+                    const found = document.elementFromPoint(
+                        box.x + box.width / 2, box.y + box.height / 2
+                    );
+                    return {
+                        id: found.id,
+                        title: found.closest(".dv-art-unresolved")?.querySelector("title").textContent,
+                        link: found.closest("a") !== null,
+                    };
+                }""",
+                ident,
+            )
+        # The hit is the connector itself, not its marks copy.
+        self.assertEqual(
+            hit, {"id": ident, "title": "No component: Rear port R1", "link": False}
+        )
+
     def test_zoom_keeps_the_point_of_a_narrow_face_at_the_centre(self):
         # At zoom 1 the rear face is 450 px wide and 300 px high in a 500 px wide view.
         self.store_face(
@@ -123,3 +153,44 @@ class ArtworkBrowserTests(ArtworkTestCase):
         self.assertAlmostEqual(before[0], 5 / 9, places=2)
         for start, end in zip(before, after, strict=True):
             self.assertAlmostEqual(start, end, places=2)
+
+    def test_the_marks_of_a_translucent_connector_change_only_its_outline(self):
+        self.store_face(
+            "front.svg",
+            FRONT_SVG.replace(
+                '<rect id="con-eth1" width="12" height="10" '
+                'style="fill:url(#metal);stroke:#000"/>',
+                '<rect id="con-eth1" width="120" height="30" fill="#000" '
+                'fill-opacity="0.5"/>',
+            ),
+        )
+        Interface.objects.filter(pk=self.eth1.pk).update(enabled=False)
+        ident = f"dv-o-d{self.device.pk}-front-con-eth1"
+        with browser_page(self.tab()) as page:
+            connector = page.locator(f'[id="{ident}"]')
+            box = connector.bounding_box()
+            # Five face units: well inside the outline band of one outline width.
+            inset = 5 * box["width"] / 120
+
+            def shots():
+                inner = {
+                    "x": box["x"] + inset,
+                    "y": box["y"] + inset,
+                    "width": box["width"] - 2 * inset,
+                    "height": box["height"] - 2 * inset,
+                }
+                outer = {
+                    "x": box["x"] - inset,
+                    "y": box["y"] - inset,
+                    "width": box["width"] + 2 * inset,
+                    "height": box["height"] + 2 * inset,
+                }
+                return page.screenshot(clip=inner), page.screenshot(clip=outer)
+
+            marked_inner, marked_outer = shots()
+            connector.evaluate(
+                "el => el.parentElement.querySelector('.dv-art-marks').remove()"
+            )
+            plain_inner, plain_outer = shots()
+        self.assertEqual(marked_inner, plain_inner)
+        self.assertNotEqual(marked_outer, plain_outer)
