@@ -133,7 +133,7 @@ The source that first imports a definition key owns the key. Each Data Source is
 
 ## Import a bundle
 
-In the UI, go to **Plugins → Artwork Revisions** and click **Import bundle**. A user with the add permission but no view permission does not see that page; use **Plugins → Import Artwork Bundle** instead. Then select the `.zip` file and click **Import**.
+In the UI, go to **Device Views → Import Artwork** and select the `.zip` file and click **Import**.
 
 With the REST API, send the file as the multipart field `bundle`:
 
@@ -160,7 +160,7 @@ The response is `201` with the revisions and a `created` flag for each one, or `
 
 A NetBox Data Source, for example a Git repository, can supply the same files as a bundle. A sync only fetches the files into NetBox. It does not change a revision. An import reads the synchronized files and stores each definition as a candidate revision, with the same validation as a bundle. The same files give the same revision as a bundle.
 
-In the UI, go to **Plugins → Artwork Revisions** and click **Import from Data Source**. A user with the add permission but no view permission does not see that page; use **Plugins → Import Artwork from Data Source** instead. Select the Data Source and the directory prefix. Every file below the prefix must be in a definition directory, so select the directory that holds the definitions. Click **Show Data Source** to see the state and the last sync of the source. When the source has no completed sync, or the files are not the newest ones, click **Check for updates** to start the NetBox sync of the source. This button needs the sync permission on the Data Source; without it, ask a user who has the permission to sync the source. Click **Import** when the sync has completed.
+In the UI, go to **Device Views → Import Artwork** and open the **Data Source** tab. Select the Data Source and the directory prefix. Every file below the prefix must be in a definition directory, so select the directory that holds the definitions. Click **Show Data Source** to see the state and the last sync of the source. When the source has no completed sync, or the files are not the newest ones, click **Check for updates** to start the NetBox sync of the source. This button needs the sync permission on the Data Source; without it, ask a user who has the permission to sync the source. Click **Import** when the sync has completed.
 
 With the REST API, send the Data Source ID and the prefix:
 
@@ -194,7 +194,7 @@ The plugin lets only one sync of a Data Source run at a time. A second sync that
 
 A transfer gives a definition key to another source: a Data Source or the offline uploads. After the transfer, only the new owner can import revisions of the key. An import from the old owner fails. The existing revisions and their provenance do not change.
 
-In the UI, go to **Plugins → Visual Definitions**, open the definition and click **Edit**. Select the new **Key owner**, or clear the field for the offline uploads, and click **Save**.
+In the UI, go to **Device Views → Visual Definitions**, open the definition and click **Edit**. Select the new **Key owner**, or clear the field for the offline uploads, and click **Save**.
 
 To find the keys of one source, filter the list by **Key owner**. With the API, use `?key_owner_id=<id>`, or `?key_owner_id=null` for the offline uploads.
 
@@ -224,12 +224,12 @@ An association links a device type to one revision of a device definition, or a 
 
 An activation always goes through a [review](#review-an-activation). The review shows what the activation changes. Nothing changes until you activate the reviewed selection. To open a review:
 
-- Go to **Plugins → Artwork Revisions**, open the revision and click **Activate**. Select one or more types of the kind of the revision: device types for a device definition, module types for a module definition. Click **Review**.
-- Go to **Plugins → Artwork Associations**, select one or more associations and click **Review update**. The review pairs each association with the newest revision of its definition. An association that already has the newest revision is not in the review, and the review names it. When you cannot view the newest revision, the review rejects it. Select 100 associations at most.
+- Go to **Device Views → Definition Revisions**, open the revision and click **Activate**. Select one or more types of the kind of the revision: device types for a device definition, module types for a module definition. Click **Review**.
+- Go to **Device Views → Artwork Associations**, select one or more associations and click **Review update**. The review pairs each association with the newest revision of its definition. An association that already has the newest revision is not in the review, and the review names it. When you cannot view the newest revision, the review rejects it. Select 100 associations at most.
 - Open a device and click **Review artwork update**. The button shows when the definition of the active revision of the device type, or of the module type of an installed module, has a newer revision. The review pairs each of these types with the newest revision of its definition, and the device type comes first. A pinned device or module is not in the review, because it shows its pin. The review still lists every device and module of each type. A review holds at most 100 types: after an activation, the button shows again for the other types.
 - Open an association and click **Roll back**. The review pairs the association with its previous revision: the revision before the last change of the association. The association page shows the previous revision while it exists. The button shows only when you have the change permission on the association.
 
-Click **Activate** on the review. The plugin applies every selected association, or none of them. A type that already has an active revision changes to the selected one. The page then goes back to the page that opened the review. **Plugins → Artwork Associations** lists the active revision of each type, and you can filter it by device type or module type. Delete an association to remove the active artwork of the type. The devices of a device type without a pin then show the layout of the type, if you can view a DeviceView for it. Without such a DeviceView, these devices have no Device View tab, unless another member of their virtual chassis that you can view has active artwork or a DeviceView that you can view. The tab then shows the device as a schematic. Each installed module of a module type without a pin in a bay of an artwork view then shows as a schematic. A YAML or CSS layout shows its modules as before. A pinned device or installed module keeps the revision of its [pin](#instance-pins). A revision that an association uses cannot be deleted. The API answers such a delete with 409.
+Click **Activate** on the review. The plugin applies every selected association, or none of them. A type that already has an active revision changes to the selected one. The page then goes back to the page that opened the review. **Device Views → Artwork Associations** lists the active revision of each type, and you can filter it by device type or module type. Delete an association to remove the active artwork of the type. The devices of a device type without a pin then show the layout of the type, if you can view a DeviceView for it. Without such a DeviceView, these devices have no Device View tab, unless another member of their virtual chassis that you can view has active artwork or a DeviceView that you can view. The tab then shows the device as a schematic. Each installed module of a module type without a pin in a bay of an artwork view then shows as a schematic. A YAML or CSS layout shows its modules as before. A pinned device or installed module keeps the revision of its [pin](#instance-pins). A revision that an association uses cannot be deleted. The API answers such a delete with 409.
 
 The artwork view shows:
 
@@ -378,7 +378,7 @@ An override follows the definition key, not a revision. An import of a new revis
 - The scope and the connector of an override cannot change. To move an override, add a new one and delete the old one.
 - An override of a definition key that is not active for its type does not apply. You cannot change it, but you can delete it.
 
-In the UI, go to **Plugins → Binding Overrides** and click **Add**. Select the scope in one of the tabs, enter the connector key and add a row for each binding. The page of a visual definition lists its overrides. The API endpoint is `/api/plugins/device_view/binding-overrides/`, with the `device_type_id`, `module_type_id`, `device_id`, `module_id`, `definition_id` and `connector_key` filters. The API accepts the same data and checks the same rules as the UI.
+In the UI, go to **Device Views → Binding Overrides** and click **Add**. Select the scope in one of the tabs, enter the connector key and add a row for each binding. The page of a visual definition lists its overrides. The API endpoint is `/api/plugins/device_view/binding-overrides/`, with the `device_type_id`, `module_type_id`, `device_id`, `module_id`, `definition_id` and `connector_key` filters. The API accepts the same data and checks the same rules as the UI.
 
 ### Permissions
 
@@ -399,7 +399,7 @@ An instance pin keeps one device, or one installed module, on a chosen definitio
 - You cannot delete a revision that a pin uses. Delete the pin first.
 - When you delete a pin, the device or the module shows the active revision of its type again. When you delete the device or the module, NetBox deletes its pin too.
 
-In the UI, go to **Plugins → Instance Pins** and click **Add**. Select the device or the installed module in one of the tabs, then select the revision in the same tab. The API endpoint is `/api/plugins/device_view/instance-pins/`, with the `device_id`, `module_id`, `revision_id`, `definition_id`, `definition` (a definition key) and `q` filters. The API accepts the same data and checks the same rules as the UI.
+In the UI, go to **Device Views → Instance Pins** and click **Add**. Select the device or the installed module in one of the tabs, then select the revision in the same tab. The API endpoint is `/api/plugins/device_view/instance-pins/`, with the `device_id`, `module_id`, `revision_id`, `definition_id`, `definition` (a definition key) and `q` filters. The API accepts the same data and checks the same rules as the UI.
 
 ### Permissions
 

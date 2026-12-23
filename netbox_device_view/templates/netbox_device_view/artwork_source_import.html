@@ -3,7 +3,9 @@
 {% load helpers %}
 {% load i18n %}
 
-{% block title %}{% trans "Import Artwork from a Data Source" %}{% endblock %}
+{% block title %}{% trans "Import Artwork" %}{% endblock %}
+
+{% block tabs %}{% include "netbox_device_view/inc/artwork_import_tabs.html" with current="source" %}{% endblock %}
 
 {% block content %}
   <div class="row">
