@@ -206,7 +206,9 @@ def viewable_device_view(device_type, user):
 
 
 def _peer_querysets():
-    return [model.objects.select_related("device", "cable") for model in LAYOUT_MODELS]
+    return [
+        model.objects.select_related("device", "cable") for model in BINDABLE_MODELS
+    ]
 
 
 def _queryset(model, device, user):
@@ -345,7 +347,8 @@ def bind_layout(states, face=None):
 def resolve_name(model, name, module) -> str | None:
     """Return the name that NetBox gives a ``model`` component of ``module`` from the template name ``name``.
 
-    None when the ``{module}`` tokens do not fit the depth of the bay of ``module``.
+    None when the ``{module}`` tokens do not fit the depth of the bay of ``module``,
+    or when NetBox (4.7.4 and later) refuses a bay without a position.
     """
     try:
         resolved = _TEMPLATE_MODELS[model](name=name).resolve_name(module)

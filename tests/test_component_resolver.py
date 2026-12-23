@@ -18,6 +18,7 @@ from dcim.models import (
     Module,
     ModuleBay,
     ModuleType,
+    PowerOutlet,
     PowerPort,
     PowerPortTemplate,
     RearPort,
@@ -25,7 +26,9 @@ from dcim.models import (
     VirtualChassis,
 )
 from django.conf import settings
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.test import APIClient
 from users.constants import TOKEN_PREFIX
@@ -675,6 +678,7 @@ class TypedLookupTests(ResolverTestBase):
             module_type=module_type, name="Te1/{module}/1", type="10gbase-x-sfpp"
         )
         PowerPortTemplate.objects.create(module_type=module_type, name="PS")
+        cls.admin = User.objects.get(username="admin")
         cls.module = Module.objects.create(
             device=cls.device,
             module_bay=ModuleBay.objects.create(
@@ -721,6 +725,35 @@ class TypedLookupTests(ResolverTestBase):
         self.assertEqual(
             resolve_name(Interface, "Te1/{module}/1", self.module), "Te1/1/1"
         )
+
+    def test_the_peers_of_power_components_take_a_fixed_number_of_queries(self):
+        server = Device.objects.create(
+            name="server",
+            device_type=self.device.device_type,
+            role=self.device.role,
+            site=self.device.site,
+        )
+
+        def read_labels():
+            with CaptureQueriesContext(connection) as queries:
+                states = device_components(self.device, self.admin, BINDABLE_MODELS)
+                labels = [label for state in states for label in state.peer_labels]
+            return labels, len(queries)
+
+        def cable(number):
+            outlet = PowerOutlet.objects.create(device=self.device, name=f"O{number}")
+            port = PowerPort.objects.create(device=server, name=f"P{number}")
+            Cable(a_terminations=[outlet], b_terminations=[port]).save()
+
+        cable(1)
+        read_labels()
+        labels, queries = read_labels()
+        self.assertEqual(labels, ["server | P1"])
+        for number in (2, 3, 4):
+            cable(number)
+        labels, more_queries = read_labels()
+        self.assertEqual(len(labels), 4)
+        self.assertEqual(more_queries, queries)
 
     def test_a_missing_component_is_not_found(self):
         self.assertEqual(self._found(Interface, "Gi2"), [])
