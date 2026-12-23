@@ -28,6 +28,8 @@ INVALID = [{"component": "bogus", "name": "eth3"}]
 HIDDEN = {"device": ["Select a device that you can view."]}
 # NetBox 4.7 reports the errors of a bulk update per object; NetBox 4.5 and 4.6 stop at the first error.
 BULK_ERRORS_PER_OBJECT = Version(settings.RELEASE.version) >= Version("4.7")
+# NetBox 4.7.4 reports a row that goes between its check of the ids and its read of the rows.
+NETBOX_REPORTS_MISSING_ROWS = Version(settings.RELEASE.version) >= Version("4.7.4")
 
 
 class OverrideUpdateTestCase(OverrideLockTestCase):
@@ -201,11 +203,6 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
         self.assertEqual(BindingOverride.objects.get(pk=other.pk).bindings, REPLACEMENT)
         self.assertFalse(self.recorded_changes().exists())
 
-    def assert_stops_and_keeps(self, response, other):
-        self.assertEqual(response.status_code, 400, response.content[:800])
-        self.assertEqual(response.json(), {"detail": str(OVERRIDE_CHANGED)})
-        self.assert_keeps(other)
-
     def test_an_api_bulk_patch_stops_when_an_override_is_deleted(self):
         other = self.other_override()
 
@@ -248,7 +245,17 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
             response = self.api_bulk_patch_of(self.override, other)()
 
         self.assertFalse(BindingOverride.objects.filter(pk=self.override.pk).exists())
-        self.assert_stops_and_keeps(response, other)
+        if NETBOX_REPORTS_MISSING_ROWS:
+            body = response.json()
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(body["detail"], "1 of 2 objects could not be updated.")
+            self.assertEqual(
+                [error["id"] for error in body["errors"]], [self.override.pk]
+            )
+        else:
+            self.assertEqual(response.status_code, 400, response.content[:800])
+            self.assertEqual(response.json(), {"detail": str(OVERRIDE_CHANGED)})
+        self.assert_keeps(other)
 
     def commit_in_another_connection(self):
         try:
@@ -323,7 +330,9 @@ class BulkErrorTests(OverrideUpdateTestCase):
     def test_a_batch_accepts_an_id_with_a_decimal_point(self):
         response = self.bulk_patch({"id": f"{self.other.pk}.0", "bindings": EDITED})
 
-        self.assertLess(response.status_code, 500, response.content[:800])
+        self.assertEqual(response.status_code, 200, response.content[:800])
+        [updated] = response.json()
+        self.assertEqual(updated["bindings"], EDITED)
 
 
 class LockOrderTests(OverrideUpdateTestCase):

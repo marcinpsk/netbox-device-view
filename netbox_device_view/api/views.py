@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from contextlib import contextmanager
 
 from dcim.models import Device
 from django.core.exceptions import ValidationError
@@ -160,6 +161,10 @@ class _ErrorResponse(Exception):
         self.response = response
 
 
+# NetBox 4.7.4 and later lock the rows of an update, and report a row that goes before that lock.
+NETBOX_LOCKS_ROWS = hasattr(NetBoxModelViewSet, "lock_objects")
+
+
 class BindingOverrideViewSet(NetBoxModelViewSet):
     """Each write runs in BindingOverride.writing() and takes the locks of the override writer."""
 
@@ -220,23 +225,29 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
         # The read after the locks gives the constraints, the writer and the change record the current row.
         return self.queryset.model.read_locked(self.read_row)
 
+    @contextmanager
+    def lock_objects(self, queryset):
+        """Take no row lock: the type lock comes first in each writer, and it puts the writers in order."""
+        yield
+
     def perform_bulk_update(self, objects, update_data, partial):
+        update_data = self._by_id(update_data)
         selected = list(objects)
-        # NetBox 4.7 checks for missing ids before this read, NetBox 4.5 and 4.6 do not check.
-        if {row.pk for row in selected} != self._requested_ids(update_data):
+        if not NETBOX_LOCKS_ROWS and {row.pk for row in selected} != set(update_data):
             raise AbortRequest(models.OVERRIDE_CHANGED)
         return super().perform_bulk_update(
             self._locked_rows(objects, selected), update_data, partial
         )
 
     @staticmethod
-    def _requested_ids(update_data):
-        # NetBox 4.5 and 4.6 pop the ids from the request data and key update_data by the raw value.
+    def _by_id(update_data):
+        # NetBox 4.5 and 4.6 key update_data by the raw id of the request, and look it up by the integer.
         serializer = BulkOperationSerializer(
             data=[{"id": pk} for pk in update_data], many=True
         )
         serializer.is_valid(raise_exception=True)
-        return {o["id"] for o in serializer.validated_data}
+        ids = [o["id"] for o in serializer.validated_data]
+        return dict(zip(ids, update_data.values(), strict=True))
 
     def _locked_rows(self, objects, selected):
         """Yield each row after its locks, read again; remember why a row must not be written."""
