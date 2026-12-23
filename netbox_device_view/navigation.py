@@ -34,12 +34,23 @@ menu_items = (
                 icon_class="mdi mdi-upload",
                 permissions=[PERMISSION],
             ),
+            PluginMenuButton(
+                link="plugins:netbox_device_view:definitionrevision_source_import",
+                title="Import from Data Source",
+                icon_class="mdi mdi-database-import",
+                permissions=[PERMISSION],
+            ),
         ],
     ),
-    # An importer without the view permission reaches the import page here.
+    # An importer without the view permission reaches the import pages here.
     PluginMenuItem(
         link="plugins:netbox_device_view:definitionrevision_import",
         link_text="Import Artwork Bundle",
+        permissions=[PERMISSION],
+    ),
+    PluginMenuItem(
+        link="plugins:netbox_device_view:definitionrevision_source_import",
+        link_text="Import Artwork from Data Source",
         permissions=[PERMISSION],
     ),
 )
