@@ -530,20 +530,20 @@ class BindingOverride(ChangeLoggedModel):
         return row
 
     def _lock_scope(self, hardware_type):
-        """Lock the device or the installed module of the scope, and check that it keeps the locked type."""
+        """Lock the device or installed module of the scope, then this row; check that the scope keeps the locked type."""
         spec = SCOPES[self.scope_field]
-        if not spec.instance:
-            return
         scope = self.scope
+        current = [hardware_type.pk]
         # Without a wait: a writer with a stale type would hold that type lock while it waits.
         try:
-            current = list(
-                type(scope)
-                .objects.select_for_update(nowait=True, no_key=True, of=("self",))
-                .filter(pk=scope.pk)
-                .order_by()
-                .values_list(f"{spec.type_field}_id", flat=True)
-            )
+            if spec.instance:
+                current = list(
+                    type(scope)
+                    .objects.select_for_update(nowait=True, no_key=True, of=("self",))
+                    .filter(pk=scope.pk)
+                    .order_by()
+                    .values_list(f"{spec.type_field}_id", flat=True)
+                )
             # A deletion of the scope removes this row before the scope, and takes no type lock.
             list(
                 type(self)
