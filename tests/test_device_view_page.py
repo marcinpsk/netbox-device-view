@@ -10,6 +10,7 @@ from lxml import html
 
 from netbox_device_view.models import DeviceView, RenderMode
 
+from .browser import browser_page
 from .test_component_resolver import ResolverTestBase
 
 
@@ -89,6 +90,27 @@ class DeviceViewPageTests(ResolverTestBase):
                 ("deviceview area dRear", ["Port 1"]),
             ],
         )
+
+    def test_a_wide_preview_scrolls_in_its_card_on_a_narrow_page(self):
+        DeviceView.objects.update(yaml_layout="")
+        with browser_page(self.page()) as page:
+            page.set_viewport_size({"width": 500, "height": 800})
+            [overflow, scrolls] = page.locator(".dv-preview").evaluate(
+                "el => { el.scrollLeft = 50; return ["
+                "el.scrollWidth - el.clientWidth, el.scrollLeft]; }"
+            )
+        self.assertGreater(overflow, 0)
+        self.assertEqual(scrolls, 50)
+
+    def test_the_label_of_a_missing_key_has_an_outline_in_a_contrasting_colour(self):
+        with browser_page(self.page()) as page:
+            style = page.locator(
+                "[data-stylename='port-1'] .dv-port-label"
+            ).first.evaluate(
+                "el => { const s = getComputedStyle(el);"
+                " return [s.fill, s.stroke, s.paintOrder]; }"
+            )
+        self.assertEqual(style, ["rgb(73, 80, 87)", "rgb(255, 255, 255)", "stroke"])
 
     def test_the_page_shows_the_error_of_a_layout_that_does_not_parse(self):
         DeviceView.objects.update(yaml_layout="version: [")
