@@ -380,7 +380,7 @@ class BundleImport(ObjectAction):
 class SourceImport(ObjectAction):
     name = "source_import"
     label = _("Import from Data Source")
-    template_name = "netbox_device_view/buttons/artwork_import.html"
+    template_name = "netbox_device_view/buttons/datasource_import.html"
     permissions_required = frozenset({"add"})
 
 

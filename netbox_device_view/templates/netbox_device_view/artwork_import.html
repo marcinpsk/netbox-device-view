@@ -21,7 +21,7 @@
           {% render_field form.bundle %}
           <div class="text-end">
             {% if can_view_list %}
-              <a href="{% url 'plugins:netbox_device_view:definitionrevision_list' %}" class="btn btn-outline-secondary">{% trans "Artwork revisions" %}</a>
+              <a href="{% url 'plugins:netbox_device_view:definitionrevision_list' %}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
             {% endif %}
             <button type="submit" class="btn btn-primary">{% trans "Import" %}</button>
           </div>
