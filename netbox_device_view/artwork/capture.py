@@ -61,7 +61,11 @@ def _files(user, source: DataSource, prefix: str):
     """Return one row per file; the row also holds the source state of the same snapshot."""
     newest_run = SourceSyncRun.objects.filter(source=OuterRef("source"))
     viewable = DataFile.objects.restrict(user, "view").filter(pk=OuterRef("pk"))
-    within_limits = Q(
+    importable = Q(
+        status=DataSourceStatusChoices.COMPLETED,
+        has_run=True,
+        run_finished__isnull=False,
+        all_viewable=True,
         file_count__lte=MAX_MEMBERS,
         total_size__lte=MAX_EXPANDED_BYTES,
         data_size__lte=MAX_SVG_BYTES,
@@ -83,10 +87,10 @@ def _files(user, source: DataSource, prefix: str):
             file_count=Window(Count("pk")),
             total_size=Window(Sum("data_size")),
         )
-        # Only input within the limits reaches Python with its bytes.
+        # Only input that the later checks can accept reaches Python with its bytes.
         .annotate(
             payload=Case(
-                When(within_limits, then=F("data")),
+                When(importable, then=F("data")),
                 default=None,
                 output_field=BinaryField(),
             )
