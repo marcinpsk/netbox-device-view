@@ -32,6 +32,7 @@ from dcim.models import (
 from dcim.models.device_components import PathEndpoint
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db.models import Q
+from utilities.exceptions import AbortRequest
 
 from .models import DeviceView
 
@@ -348,7 +349,8 @@ def resolve_name(model, name, module) -> str | None:
     """
     try:
         resolved = _TEMPLATE_MODELS[model](name=name).resolve_name(module)
-    except ValueError:
+    except (AbortRequest, ValueError):
+        # NetBox 4.7.4 and later raise AbortRequest, earlier versions ValueError.
         return None
     # NetBox 4.5.0 leaves the extra tokens in the name instead of raising ValueError.
     return None if MODULE_TOKEN in resolved else resolved
