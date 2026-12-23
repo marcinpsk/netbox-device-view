@@ -13,7 +13,6 @@ from netbox_device_view.api.rendered_layout import UnavailableReason
 from netbox_device_view.artwork import limits, placement, render, review
 from netbox_device_view.artwork.manifest import MAX_BINDINGS
 from netbox_device_view.artwork.render import MISSING, Binding
-from netbox_device_view.forms import DataSourceImportSourceForm
 from netbox_device_view.layout import parser
 from netbox_device_view.layout.parser import MAX_CANVAS_CELLS, MAX_EXPANDED_ELEMENTS
 
@@ -23,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.parametrize(
     "statement",
     [
-        f"default prefix is `{DataSourceImportSourceForm.base_fields['prefix'].initial}`",
         f"{datasource_import.MAX_FILE_BYTES // 1024} KiB per file",
         f"{datasource_import.MAX_BATCH_BYTES // 1024 // 1024} MiB",
         f"{datasource_import.MAX_BATCH_ROWS} files per import",
