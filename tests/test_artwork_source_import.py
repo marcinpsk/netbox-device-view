@@ -35,9 +35,14 @@ from netbox_device_view.models import (
 from netbox_device_view.views import ArtworkSourceImportView
 
 from .artwork_samples import DEVICE_FILES, FRONT_SVG, bundle, definition
-from .test_artwork_import import API_LIST, DEVICE_DIR, ArtworkTestCase, expected_digest
+from .test_artwork_import import (
+    API_LIST,
+    DEVICE_DIR,
+    SOURCE_IMPORT_URL,
+    ArtworkTestCase,
+    expected_digest,
+)
 
-SOURCE_IMPORT_URL = "plugins:netbox_device_view:definitionrevision_source_import"
 API_SOURCE_IMPORT = "plugins-api:netbox_device_view-api:artwork_source_import"
 
 
