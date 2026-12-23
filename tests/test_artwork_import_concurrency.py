@@ -157,6 +157,11 @@ class DeleteDuringReimportTests(TransactionTestCase):
             },
         }
         revision = DefinitionRevision.objects.get()
+        # The first URL lookup loads every view, which must not count as lock wait time.
+        url = reverse(
+            "plugins-api:netbox_device_view-api:definitionrevision-detail",
+            args=[revision.pk],
+        )
         errors, responses = [], []
 
         def reimport():
@@ -173,10 +178,6 @@ class DeleteDuringReimportTests(TransactionTestCase):
                 self.pids["delete"] = backend_pid()
                 client = APIClient()
                 client.force_authenticate(self.user)
-                url = reverse(
-                    "plugins-api:netbox_device_view-api:definitionrevision-detail",
-                    args=[revision.pk],
-                )
                 responses.append(client.delete(url).status_code)
             except Exception as exc:  # noqa: BLE001  (the test reports any failure)
                 errors.append(exc)
