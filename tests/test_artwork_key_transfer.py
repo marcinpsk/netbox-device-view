@@ -306,6 +306,16 @@ class ApiTransferTests(TransferTestCase):
         self.assertEqual(accepted.status_code, 200, accepted.content)
         self.assertEqual(self.owner(), self.source)
 
+    def test_a_bulk_patch_with_a_string_id_transfers_the_key(self):
+        response = self.api().patch(
+            reverse(API_LIST),
+            [{"id": str(self.visual.pk), "key_owner": self.source.pk}],
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.owner(), self.source)
+
     def test_the_key_and_the_kind_are_read_only(self):
         response = self.api().patch(
             reverse(API_DETAIL, args=[self.visual.pk]),
