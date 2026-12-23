@@ -25,6 +25,7 @@ from ..filtersets import (
     BindingOverrideFilterSet,
     DefinitionRevisionFilterSet,
     DeviceViewFilterSet,
+    InstancePinFilterSet,
     VisualDefinitionFilterSet,
 )
 from ..forms import ArtworkSourceImportForm
@@ -34,6 +35,7 @@ from .serializers import (
     BindingOverrideSerializer,
     DefinitionRevisionSerializer,
     DeviceViewSerializer,
+    InstancePinSerializer,
     VisualDefinitionSerializer,
 )
 
@@ -154,7 +156,7 @@ class VisualDefinitionViewSet(NetBoxModelViewSet):
 
 
 class _ErrorResponse(Exception):
-    """An error response of a write, raised so that BindingOverride.writing() rolls back."""
+    """An error response of a write, raised so that the write_transaction() rolls back."""
 
     def __init__(self, response):
         super().__init__(response.status_code)
@@ -165,16 +167,12 @@ class _ErrorResponse(Exception):
 NETBOX_LOCKS_ROWS = hasattr(NetBoxModelViewSet, "lock_objects")
 
 
-class BindingOverrideViewSet(NetBoxModelViewSet):
-    """Each write runs in BindingOverride.writing() and takes the locks of the override writer."""
-
-    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
-    serializer_class = BindingOverrideSerializer
-    filterset_class = BindingOverrideFilterSet
+class ScopedRowViewSet(NetBoxModelViewSet):
+    """Each write runs in the write_transaction() of the model and takes the locks of its writer."""
 
     def _write(self, handler, request, *args, **kwargs):
         try:
-            with models.BindingOverride.writing() as using:
+            with models.write_transaction(self.queryset.model) as using:
                 if isinstance(request.data, list) and not self._queues_job(request):
                     lock_bulk_writes(using)
                 response = handler(request, *args, **kwargs)
@@ -223,7 +221,7 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
 
     def get_object_with_snapshot(self):
         # The read after the locks gives the constraints, the writer and the change record the current row.
-        return self.queryset.model.read_locked(self.read_row)
+        return models.read_locked(self.queryset.model, self.read_row)
 
     @contextmanager
     def lock_objects(self, queryset):
@@ -234,7 +232,7 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
         update_data = _by_id(update_data)
         selected = list(objects)
         if not NETBOX_LOCKS_ROWS and {row.pk for row in selected} != set(update_data):
-            raise AbortRequest(models.OVERRIDE_CHANGED)
+            raise AbortRequest(models.ROW_CHANGED)
         return super().perform_bulk_update(
             self._locked_rows(objects, selected), update_data, partial
         )
@@ -268,7 +266,7 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
             return exc.message, None
         current = objects.filter(pk=row.pk).first()
         if current is None:
-            return models.OVERRIDE_CHANGED, None
+            return models.ROW_CHANGED, None
         if current.hardware_type != locked:
             return models.SCOPE_TYPE_CHANGED, None
         return None, current
@@ -279,21 +277,34 @@ class BindingOverrideViewSet(NetBoxModelViewSet):
         super().perform_update(serializer)
 
     def get_bulk_destroy_queryset(self):
-        # NetBox reads the locked overrides again with the delete constraints.
+        # NetBox reads the locked rows again with the delete constraints.
         serializer = BulkOperationSerializer(data=self.request.data, many=True)
         serializer.is_valid(raise_exception=True)
         # Read through the delete constraints: a busy scope must not tell apart an id that the caller cannot delete.
         selected = list(
             self.get_queryset().filter(
-                pk__in=[o["id"] for o in serializer.validated_data]
+                pk__in=[row["id"] for row in serializer.validated_data]
             )
         )
-        models.BindingOverride.lock_scopes(
-            selected, router.db_for_write(models.BindingOverride)
-        )
+        model = self.queryset.model
+        model.lock_scopes(selected, router.db_for_write(model))
         return (
-            super().get_bulk_destroy_queryset().filter(pk__in=[o.pk for o in selected])
+            super()
+            .get_bulk_destroy_queryset()
+            .filter(pk__in=[row.pk for row in selected])
         )
+
+
+class BindingOverrideViewSet(ScopedRowViewSet):
+    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
+    serializer_class = BindingOverrideSerializer
+    filterset_class = BindingOverrideFilterSet
+
+
+class InstancePinViewSet(ScopedRowViewSet):
+    queryset = models.InstancePin.objects.select_related(*models.PIN_RELATIONS)
+    serializer_class = InstancePinSerializer
+    filterset_class = InstancePinFilterSet
 
 
 def _error_response(exc: ArtworkError):

@@ -120,6 +120,18 @@ class OverrideLockTestCase(TransactionTestCase):
             )
             time.sleep(0.05)
 
+    def statements(self, request):
+        """Send ``request`` and return its response and the SQL of its queries."""
+        statements = []
+
+        def record(execute, sql, params, many, context):
+            statements.append(sql)
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(record):
+            response = request()
+        return response, statements
+
     def write_while_locked(self, request, change):
         """Send ``request`` while a writer holds the type lock; ``change`` commits with that writer."""
         result = {}
@@ -187,6 +199,49 @@ class OverrideLockTestCase(TransactionTestCase):
     def set_lock_timeout(value):
         with connection.cursor() as cursor:
             cursor.execute(f"SET lock_timeout = {value}")
+
+    def assert_rejects_during_the_deletion(self, request, status_code):
+        """Send ``request`` while a deletion of ``self.scope`` has removed ``self.row`` but not the scope."""
+        removed, finished = threading.Event(), threading.Event()
+        errors = []
+        self.pids["request"] = backend_pid()
+
+        def wait_for_the_request(execute, sql, params, many, context):
+            if sql.startswith(f'DELETE FROM "{self.scope._meta.db_table}"'):
+                removed.set()
+                # Go on when the request ends or waits for this transaction.
+                while not finished.wait(0.05) and self.pids[
+                    "deletion"
+                ] not in blocking_pids(self.pids["request"]):
+                    pass
+            return execute(sql, params, many, context)
+
+        def delete_the_scope():
+            try:
+                self.pids["deletion"] = backend_pid()
+                with connection.execute_wrapper(wait_for_the_request):
+                    type(self.scope).objects.get(pk=self.scope.pk).delete()
+            except Exception as exc:  # noqa: BLE001  (the test checks the outcome)
+                errors.append(exc)
+            finally:
+                removed.set()
+                connection.close()
+
+        self.set_lock_timeout("'20s'")
+        self.addCleanup(self.set_lock_timeout, "DEFAULT")
+        thread = threading.Thread(target=delete_the_scope)
+        thread.start()
+        try:
+            self.assertTrue(removed.wait(20), "the deletion did not reach the scope")
+            response = request()
+        finally:
+            finished.set()
+            thread.join(30)
+
+        self.assertEqual(errors, [])
+        self.assertContains(response, str(SCOPE_BUSY), status_code=status_code)
+        self.assertFalse(type(self.scope).objects.filter(pk=self.scope.pk).exists())
+        self.assertFalse(type(self.row).objects.filter(pk=self.row.pk).exists())
 
     def busy(self, device):
         """Hold the row lock of ``device`` in another connection."""

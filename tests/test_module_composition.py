@@ -14,8 +14,10 @@ from dcim.models import (
     ModuleBay,
     ModuleBayTemplate,
     PowerPort,
+    PowerPortTemplate,
 )
 from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -23,15 +25,25 @@ from django.urls import reverse
 from lxml import etree
 from users.models import ObjectPermission, User
 
-from netbox_device_view.artwork import activation
+from netbox_device_view.artwork import review
 from netbox_device_view.artwork.importing import import_bundle
 from netbox_device_view.artwork.render import MAX_MODULE_DEPTH
 from netbox_device_view.artwork.storage import store_blob
 from netbox_device_view.details import details_id
 
+from .activation import activate
 from .artwork_samples import bundle, definition
-from .module_samples import CHASSIS_SVG, NM_MANIFEST, NM_SVG, Inventory, manifest
+from .module_samples import (
+    CHASSIS_MANIFEST,
+    CHASSIS_SVG,
+    NM_MANIFEST,
+    NM_SVG,
+    PSU_SVG,
+    Inventory,
+    manifest,
+)
 from .permissions import grant
+from .test_artwork_activation import review_url
 from .test_artwork_device_view import SVG_NS, TAB_URL, faces, ids, links, references
 
 G = f"{{{SVG_NS}}}g"
@@ -496,7 +508,7 @@ def activate_alias_revision(test):
     [imported] = import_bundle(
         test.admin, "alias.zip", io.BytesIO(bundle(definition("NM", files)))
     )
-    activation.activate(test.admin, imported.revision, test.inventory.nm_type)
+    activate(test.admin, (imported.revision, test.inventory.nm_type))
 
 
 def activate_unresolved_bay_revision(test):
@@ -519,7 +531,7 @@ def activate_unresolved_bay_revision(test):
     [imported] = import_bundle(
         test.admin, "unresolved.zip", io.BytesIO(bundle(definition("NM", files)))
     )
-    activation.activate(test.admin, imported.revision, test.inventory.nm_type)
+    activate(test.admin, (imported.revision, test.inventory.nm_type))
 
 
 class DuplicateBayTests(CompositionTestCase):
@@ -561,7 +573,7 @@ def install_loop_chain(test, length):
     [imported] = import_bundle(
         test.admin, "loop.zip", io.BytesIO(bundle(definition("LOOP", files)))
     )
-    activation.activate(test.admin, imported.revision, loop)
+    activate(test.admin, (imported.revision, loop))
     test.inventory.revisions["acme/loop"] = imported.revision
     chain = []
     bay = ModuleBay.objects.get(device=test.device, name="Spare")
@@ -607,3 +619,100 @@ class DepthTests(CompositionTestCase):
             " deep, so it shows as a schematic, and the modules in it do not show.",
             warnings(content),
         )
+
+
+DEEP_MANIFEST = manifest(
+    "acme/deep",
+    "module",
+    "  installed: {file: installed.svg}\n",
+    "  con-power: {face: installed, type: c14, bindings: [{component: powerport, name: Deep power}]}",
+)
+DEEP_SVG = PSU_SVG.replace("con-inlet", "con-power")
+
+
+class DeepModuleReviewTests(CompositionTestCase):
+    """A DEEP module below the depth limit, at the end of a chain of LOOP modules."""
+
+    def setUp(self):
+        super().setUp()
+        chain = install_loop_chain(self, MAX_MODULE_DEPTH)
+        self.deep_type = Inventory.module_type(
+            self.inventory.nm_type.manufacturer, "DEEP"
+        )
+        PowerPortTemplate.objects.create(module_type=self.deep_type, name="Deep power")
+        self.inventory.install(
+            ModuleBay.objects.get(module=chain[-1], name="Sub"), self.deep_type
+        )
+        self.active = self.deep_revision("#777")
+        activate(self.admin, (self.active, self.deep_type))
+        self.client.force_login(self.admin)
+
+    def import_revision(self, directory, files):
+        [imported] = import_bundle(
+            self.admin, "more.zip", io.BytesIO(bundle(definition(directory, files)))
+        )
+        return imported.revision
+
+    def deep_revision(self, colour):
+        return self.import_revision(
+            "ACME/DEEP",
+            {
+                "manifest.yaml": DEEP_MANIFEST,
+                "installed.svg": DEEP_SVG.replace("#777", colour),
+            },
+        )
+
+    def damage(self, revision):
+        default_storage.delete(revision.files.get(path="installed.svg").blob.name)
+
+    def reviewed(self, revision, hardware_type):
+        response = self.client.get(review_url((revision, hardware_type)))
+        self.assertEqual(response.status_code, 200)
+        return response.context["review"]
+
+    def blockers(self, revision, hardware_type):
+        return [
+            (b.part, b.reason) for b in self.reviewed(revision, hardware_type).blockers
+        ]
+
+    def test_a_change_to_a_damaged_revision_blocks_below_the_depth_limit(self):
+        candidate = self.deep_revision("#888")
+        self.damage(candidate)
+
+        self.assertEqual(
+            self.blockers(candidate, self.deep_type),
+            [("ACME DEEP in Sub", review.DAMAGED_CANDIDATE)],
+        )
+
+    def test_a_healthy_revision_below_the_depth_limit_stays_a_schematic(self):
+        candidate = self.deep_revision("#888")
+
+        reviewed = self.reviewed(candidate, self.deep_type)
+
+        self.assertEqual(reviewed.blockers, ())
+        self.assertTrue(reviewed.token)
+        activate(self.admin, (candidate, self.deep_type))
+        shown = warnings(self.tab())
+        self.assertIn(
+            f"ACME DEEP in Sub: the module is more than {MAX_MODULE_DEPTH} modules"
+            " deep, so it shows as a schematic, and the modules in it do not show.",
+            shown,
+        )
+        self.assertFalse([w for w in shown if "a stored file" in w])
+
+    def test_an_unchanged_damaged_revision_below_the_depth_limit_does_not_block(self):
+        self.damage(self.active)
+        chassis = self.import_revision(
+            "ACME/CH-4",
+            {
+                "manifest.yaml": CHASSIS_MANIFEST,
+                "front.svg": CHASSIS_SVG.replace("#333", "#444"),
+            },
+        )
+
+        self.assertEqual(self.blockers(chassis, self.inventory.device_type), [])
+
+    def test_a_damaged_active_revision_below_the_depth_limit_loses_no_binding(self):
+        self.damage(self.active)
+
+        self.assertEqual(self.blockers(self.deep_revision("#888"), self.deep_type), [])
