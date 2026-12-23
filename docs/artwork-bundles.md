@@ -273,13 +273,24 @@ The review compares each affected device in two states. The active state uses th
 - A device or an installed module whose type is selected, and that has no revision in the active state, compares from an empty state. A binding or a module that it or a part below it loses does not block. Thus a first activation over a schematic does not block on a module that the artwork does not draw. A part that the candidate state changes to a revision with damaged stored artwork still blocks.
 - The components of a schematic are not bindings of a revision. The review compares only the connectors of the parts that artwork draws, and of the parts whose stored artwork is damaged: their bindings come from the manifest. The modules in the bays of a damaged face do not show, as on the Device View.
 
-The review writes nothing. When the affected objects change while the review reads them, the review shows only a message to review the activation again: it shows no impact and no **Activate** button. The review finds such a change when the fingerprint that it reads at the start differs from the fingerprint that it reads at the end. It does not find a change that is undone before the end read. Issue #100 tracks one read-only snapshot for each review read. When the review finds no such change and no blocker, its **Activate** button holds a signed token. The token is valid for 15 minutes, for your user, and in the branch of the review only. It holds the selection and a fingerprint of the affected objects: the associations, the affected devices, their installed modules, components and module bays, the pinned devices and modules that the review names, the instance pins and the binding overrides. Cable state is not in it. On activation, the plugin locks these objects, then makes the review again. The activation applies when the new review matches the token. When another change holds a lock that the activation needs, the activation waits until that change ends, and then continues. For example, a bulk write of pins or overrides holds the bulk-write lock, also when it writes rows of other types. A lock wait alone does not stop the activation. The activation stops in these cases, and no association changes:
+The review writes nothing. When the affected objects change while the review reads them, the review shows only a message to review the activation again: it shows no impact and no **Activate** button. The review finds such a change when the fingerprint that it reads at the start differs from the fingerprint that it reads at the end. It does not find a change that is undone before the end read. Issue #100 tracks one read-only snapshot for each review read. When the review finds no such change and no blocker, its **Activate** button holds a signed token. The token is valid for 15 minutes, for your user, and in the branch of the review only. It holds the selection and a fingerprint of the affected objects: the associations, the affected devices, their installed modules, components and module bays, the pinned devices and modules that the review names, the instance pins and the binding overrides. Cable state is not in it.
 
-- The fingerprint, the blockers or your permissions differ. The page shows **Review the activation again**.
-- The activation and a concurrent change wait for each other (a deadlock), or a concurrent first association of the same type is saved. The page shows that another change ran at the same time.
+On activation, the plugin does these steps:
+
+1. It makes the review again before it locks the affected objects. Thus changes of these objects do not wait while it compares the devices.
+2. It locks these objects. When another change holds a lock that the activation needs, the activation waits until that change ends, and then continues. For example, a bulk write of pins or overrides holds the bulk-write lock, also when it writes rows of other types.
+3. It reads the fingerprint and checks your permissions.
+4. It reads each stored artwork file that the review found damaged. An import can repair the file, and the repaired face can draw more modules.
+5. It writes the associations.
+
+A lock wait of 10 seconds or less does not stop the activation. The activation stops, and no association changes, in these cases:
+
+- The fingerprint, the blockers or your permissions differ from the review. The message is **The affected objects, the associations or your permissions changed after the review. Review the activation again.**
+- Another change of the affected objects runs at the same time, for example a first activation of the same type, or the activation and another change wait for each other (a deadlock). The message is **Another change of the affected objects ran at the same time. Review the activation again.**
+- Another change holds a lock on these objects for more than 10 seconds. The message tells you to try the activation again.
 - A saved association is outside the constraints of your add or change permission. NetBox checks these constraints on the saved row, so the review cannot show this case. The message names no object.
 
-A change of these objects that starts during the activation, for example the delete of an association or of a candidate revision, waits until the activation ends.
+A change of these objects that starts while the activation holds its locks, for example the delete of an association or of a candidate revision, waits until the activation ends.
 
 ### Module bays
 
