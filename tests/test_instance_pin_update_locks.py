@@ -4,14 +4,11 @@ import io
 
 from core.models import ObjectChange, ObjectType
 from dcim.models import Device
-from django.contrib.messages import get_messages
 from django.urls import reverse
 from users.models import User
 
-from netbox_device_view.api.views import BULK_ERRORS_PER_OBJECT
 from netbox_device_view.artwork.importing import import_bundle
 from netbox_device_view.models import (
-    ROW_CHANGED,
     SCOPE_TYPE_CHANGED,
     DefinitionRevision,
     InstancePin,
@@ -21,6 +18,7 @@ from .artwork_samples import bundle, definition
 from .permissions import grant
 from .test_artwork_device_view import FILES
 from .test_binding_override_delete_locks import OverrideLockTestCase
+from .test_binding_override_update_locks import BULK_ERRORS_PER_OBJECT
 from .test_instance_pin_api import DETAIL as API_DETAIL
 from .test_instance_pin_api import LIST as API_LIST
 from .test_instance_pin_pages import EDIT_URL, _constrained_pin_read
@@ -136,24 +134,31 @@ class UpdateAfterLockTests(PinUpdateTestCase):
     def test_a_page_edit_records_the_current_revision(self):
         self.assert_records_the_current_revision(self.page_edit(), 302)
 
-    def test_a_page_edit_stops_when_the_device_type_changes(self):
+    def test_a_page_edit_shows_the_form_again_when_the_device_type_changes(self):
         response = self.write_while_locked(
             self.page_edit(), self.change_the_device_type
         )
 
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            [str(m) for m in get_messages(response.wsgi_request)],
-            [str(SCOPE_TYPE_CHANGED)],
-        )
+        self.assertContains(response, str(SCOPE_TYPE_CHANGED))
         self.assertEqual(self.stored_revision(), self.p)
         self.assertFalse(self.recorded_changes().exists())
 
-    def assert_stops_when_the_device_type_changes(self, request):
+    def assert_stops_when_the_device_type_changes(self, request, bulk=False):
         response = self.write_while_locked(request, self.change_the_device_type)
 
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json(), {"detail": str(SCOPE_TYPE_CHANGED)})
+        if bulk and BULK_ERRORS_PER_OBJECT:
+            self.assertEqual(
+                response.json()["errors"],
+                [
+                    {
+                        "id": self.pin.pk,
+                        "errors": {"__all__": [str(SCOPE_TYPE_CHANGED)]},
+                    }
+                ],
+            )
+        else:
+            self.assertEqual(response.json(), {"detail": str(SCOPE_TYPE_CHANGED)})
         self.assertEqual(self.stored_revision(), self.p)
         self.assertFalse(self.recorded_changes().exists())
 
@@ -164,7 +169,7 @@ class UpdateAfterLockTests(PinUpdateTestCase):
 
     def test_an_api_bulk_patch_stops_when_the_device_type_changes(self):
         self.assert_stops_when_the_device_type_changes(
-            self.api_bulk_patch(revision=self.r.pk)
+            self.api_bulk_patch(revision=self.r.pk), bulk=True
         )
 
     def test_an_api_bulk_patch_stops_when_a_pin_is_deleted(self):
@@ -190,11 +195,45 @@ class UpdateAfterLockTests(PinUpdateTestCase):
         )
 
         self.assertEqual(response.status_code, 400, response.content[:800])
-        self.assertEqual(response.json(), {"detail": str(ROW_CHANGED)})
+        if BULK_ERRORS_PER_OBJECT:
+            self.assertEqual(
+                [error["id"] for error in response.json()["errors"]], [self.pin.pk]
+            )
         # A pin request must not report an override.
-        self.assertNotIn("override", response.json()["detail"].lower())
+        self.assertNotIn("override", response.content.decode().lower())
         self.assertEqual(InstancePin.objects.get(pk=other.pk).revision, self.p)
         self.assertFalse(self.recorded_changes().exists())
+
+
+class DeviceDeletionTests(PinUpdateTestCase):
+    """A deletion of the device removes the pin first, then the device, without the type lock."""
+
+    def setUp(self):
+        super().setUp()
+        grant(
+            self.user,
+            InstancePin,
+            "delete",
+            constraints={"device__status": "active"},
+        )
+        self.scope, self.row = self.device, self.pin
+
+    def test_an_api_patch_is_rejected(self):
+        self.assert_rejects_during_the_deletion(self.api_patch(revision=self.r.pk), 400)
+
+    def test_an_api_bulk_patch_is_rejected(self):
+        self.assert_rejects_during_the_deletion(
+            self.api_bulk_patch(revision=self.r.pk), 400
+        )
+
+    def test_a_page_edit_is_rejected(self):
+        self.assert_rejects_during_the_deletion(self.page_edit(), 200)
+
+    def test_an_api_delete_is_rejected(self):
+        client = self.api()
+        self.assert_rejects_during_the_deletion(
+            lambda: client.delete(reverse(API_DETAIL, args=[self.pin.pk])), 400
+        )
 
 
 class LockOrderTests(PinUpdateTestCase):
