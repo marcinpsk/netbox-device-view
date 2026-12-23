@@ -32,6 +32,7 @@ from netbox_device_view.artwork.branching import CATALOGUE
 from netbox_device_view.artwork.capture import CHANGED_FILE
 from netbox_device_view.artwork.importing import import_bundle
 from netbox_device_view.artwork.manifest import MAX_CONNECTOR_KEY_LENGTH
+from netbox_device_view.artwork.review import NOT_PERMITTED
 from netbox_device_view.models import (
     MAX_REPR,
     Association,
@@ -571,7 +572,8 @@ class ActivationInBranchTests(ArtworkBranchTestCase):
 
         response = activate_through_review(self.client, (revision, self.device_type))
 
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 409)
+        self.assertContains(response, NOT_PERMITTED, status_code=409)
         with activate_branch(self.branch):
             self.assertFalse(
                 Association.objects.filter(device_type=self.device_type).exists()
