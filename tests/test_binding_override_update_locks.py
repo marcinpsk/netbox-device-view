@@ -14,6 +14,7 @@ from netbox_device_view.models import (
     OVERRIDE_CHANGED,
     SCOPE_BUSY,
     SCOPE_TYPE_CHANGED,
+    Association,
     BindingOverride,
 )
 
@@ -266,7 +267,11 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
 
 
 class DeviceDeletionTests(OverrideUpdateTestCase):
-    """A deletion of the device removes the override first, then the device, without the type lock."""
+    """A deletion of the scope removes the override first, then the scope, without the type lock."""
+
+    def setUp(self):
+        super().setUp()
+        self.scope = self.device
 
     def assert_rejects_during_the_deletion(self, request, status_code):
         removed, finished = threading.Event(), threading.Event()
@@ -274,7 +279,7 @@ class DeviceDeletionTests(OverrideUpdateTestCase):
         self.pids["request"] = backend_pid()
 
         def wait_for_the_request(execute, sql, params, many, context):
-            if sql.startswith('DELETE FROM "dcim_device"'):
+            if sql.startswith(f'DELETE FROM "{self.scope._meta.db_table}"'):
                 removed.set()
                 # Go on when the request ends or waits for this transaction.
                 while not finished.wait(0.05) and self.pids[
@@ -283,11 +288,11 @@ class DeviceDeletionTests(OverrideUpdateTestCase):
                     pass
             return execute(sql, params, many, context)
 
-        def delete_the_device():
+        def delete_the_scope():
             try:
                 self.pids["deletion"] = backend_pid()
                 with connection.execute_wrapper(wait_for_the_request):
-                    Device.objects.get(pk=self.device.pk).delete()
+                    type(self.scope).objects.get(pk=self.scope.pk).delete()
             except Exception as exc:  # noqa: BLE001  (the test checks the outcome)
                 errors.append(exc)
             finally:
@@ -296,10 +301,10 @@ class DeviceDeletionTests(OverrideUpdateTestCase):
 
         self.set_lock_timeout("'20s'")
         self.addCleanup(self.set_lock_timeout, "DEFAULT")
-        thread = threading.Thread(target=delete_the_device)
+        thread = threading.Thread(target=delete_the_scope)
         thread.start()
         try:
-            self.assertTrue(removed.wait(20), "the deletion did not reach the device")
+            self.assertTrue(removed.wait(20), "the deletion did not reach the scope")
             response = request()
         finally:
             finished.set()
@@ -307,7 +312,7 @@ class DeviceDeletionTests(OverrideUpdateTestCase):
 
         self.assertEqual(errors, [])
         self.assertContains(response, str(SCOPE_BUSY), status_code=status_code)
-        self.assertFalse(Device.objects.filter(pk=self.device.pk).exists())
+        self.assertFalse(type(self.scope).objects.filter(pk=self.scope.pk).exists())
         self.assertFalse(BindingOverride.objects.filter(pk=self.override.pk).exists())
 
     def test_an_api_patch_is_rejected(self):
@@ -326,6 +331,24 @@ class DeviceDeletionTests(OverrideUpdateTestCase):
         self.assert_rejects_during_the_deletion(
             lambda: client.delete(reverse(API_DETAIL, args=[self.override.pk])), 400
         )
+
+
+class DeviceTypeDeletionTests(DeviceDeletionTests):
+    """The override belongs to a device type that no device uses."""
+
+    def setUp(self):
+        super().setUp()
+        self.scope = self.other_type
+        # An override of a type is valid only with an active artwork for the type.
+        Association.objects.create(device_type=self.other_type, revision=self.revision)
+        self.override = BindingOverride.objects.create(
+            device_type=self.other_type,
+            definition=self.revision.definition,
+            connector_key="con-eth1",
+            bindings=REPLACEMENT,
+        )
+        grant(self.user, BindingOverride, "view", "change", "delete")
+        grant(self.user, DeviceType, "view")
 
 
 class BulkErrorTests(OverrideUpdateTestCase):
