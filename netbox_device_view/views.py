@@ -31,7 +31,7 @@ from netbox.object_actions import (
 from netbox.views import generic
 from netbox.views.generic import BulkImportView, ObjectChangeLogView
 from utilities.exceptions import AbortRequest
-from utilities.forms import BulkDeleteForm
+from utilities.forms import BulkDeleteForm, restrict_form_fields
 from utilities.jobs import is_background_request
 from utilities.paginator import EnhancedPaginator, get_paginate_count
 from utilities.views import (
@@ -613,8 +613,12 @@ class TypeLockedWriteMixin:
             with self.queryset.model.writing():
                 return super().post(request, *args, **kwargs)
         except AbortRequest as exc:
-            messages.error(request, exc.message)
-            return redirect(self.get_return_url(request))
+            return self.rejected(request, exc, args, kwargs)
+
+    def rejected(self, request, exc, args, kwargs):
+        """Answer a write that its locks refused."""
+        messages.error(request, exc.message)
+        return redirect(self.get_return_url(request))
 
     def read_row(self, **kwargs):
         """Return the row of the URL; a view adds its access checks here, so they apply before the lock."""
@@ -629,7 +633,24 @@ class TypeLockedWriteMixin:
 
 
 class TypeLockedEditView(TypeLockedWriteMixin, generic.ObjectEditView):
-    pass
+    def rejected(self, request, exc, args, kwargs):
+        """Show the submitted form again with the message, as NetBox does for an AbortRequest of the save."""
+        # The read has no lock: the transaction of the refused write has ended.
+        obj = self.alter_object(self.read_row(**kwargs), request, args, kwargs)
+        form = self.form(data=request.POST, files=request.FILES, instance=obj)
+        restrict_form_fields(form, request.user)
+        form.add_error(None, exc.message)
+        return render(
+            request,
+            self.template_name,
+            {
+                "model": self.queryset.model,
+                "object": obj,
+                "form": form,
+                "return_url": self.get_return_url(request, obj),
+                **self.get_extra_context(request, obj),
+            },
+        )
 
 
 class TypeLockedDeleteView(TypeLockedWriteMixin, generic.ObjectDeleteView):
