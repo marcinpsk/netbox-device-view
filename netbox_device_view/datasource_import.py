@@ -268,6 +268,13 @@ def normalize_prefix(raw: str) -> str:
     """Return a relative POSIX directory prefix ending in "/", or "" for the source root."""
     if "\x00" in raw:
         raise ValidationError("The directory prefix must not contain NUL bytes.")
+    try:
+        raw.encode()
+    except UnicodeEncodeError:
+        # A JSON string can hold half of a surrogate pair, which the database cannot store.
+        raise ValidationError(
+            "The directory prefix must be valid Unicode text."
+        ) from None
     path = PurePosixPath(raw.strip())
     if path.is_absolute():
         raise ValidationError("The directory prefix must be relative to the source.")

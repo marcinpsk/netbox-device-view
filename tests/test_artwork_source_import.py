@@ -686,6 +686,16 @@ class SourceApiTests(SourceTestCase):
                 self.assertEqual(response.status_code, 400, response.content)
                 self.assertIn("data_source", response.json())
 
+    def test_a_prefix_that_is_not_valid_unicode_is_a_field_error(self):
+        response = self.api().post(
+            reverse(API_SOURCE_IMPORT),
+            f'{{"data_source": {self.source.pk}, "prefix": "\\ud800"}}',
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("prefix", response.json())
+
     def test_ui_and_api_report_the_same_errors(self):
         (self.root / DEVICE_DIR / "rear.svg").unlink()
         self.sync()
