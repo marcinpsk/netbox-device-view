@@ -7,7 +7,7 @@
 
 {% block content %}
   <div class="row">
-    <div class="col">
+    <div class="col col-md-10 col-lg-8">
       <p class="text-muted">
         {% trans "Configure and synchronize a Data Source in NetBox first. The import reads the synchronized files; it does not fetch them." %}
         <a href="{% url 'core:datasource_list' %}">{% trans "Manage Data Sources" %}</a>
@@ -18,11 +18,17 @@
           {% render_field form.source %}
           {% render_field form.prefix %}
           <div class="text-end">
+            {% if perms.netbox_device_view.view_deviceview %}
+              <a href="{% url 'plugins:netbox_device_view:deviceview_list' %}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+            {% endif %}
             <button type="submit" class="btn btn-primary">{% trans "Show layout files" %}</button>
           </div>
         </div>
       </form>
-
+    </div>
+  </div>
+  <div class="row">
+    <div class="col">
       {% if page is not None %}
         {# One form keeps the ticked files: page and search buttons post them back to this page. #}
         <form method="post" action="{% url 'plugins:netbox_device_view:deviceview_datasource_import' %}" class="card">
