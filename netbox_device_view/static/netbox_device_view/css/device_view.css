@@ -54,6 +54,10 @@
 	outline: 1px dashed #495057;
 }
 
+.dv-preview {
+	overflow-x: auto;
+}
+
 /* The preview of a layout has no links. */
 .dv-preview .dv-port,
 .dv-preview .device-view-port {
