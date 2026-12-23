@@ -27,15 +27,6 @@
     flex-direction: column;
     align-items: center;
     gap: 8px;
-    margin-bottom: 10px;
-}
-
-/* Highlights the panel of the specific virtual chassis member the user
-   navigated to, since a VC device page renders every member's panel
-   stacked together (see issue #24). Uses the theme's primary color
-   variable so it adapts automatically between light and dark mode. */
-.dv-layout.active-device .dv-svg {
-    box-shadow: 0 0 0 2px var(--bs-primary, #0d6efd), 0 0 0 4px rgba(13, 110, 253, 0.25);
 }
 
 .dv-svg {
@@ -91,6 +82,7 @@
 .dv-port[data-connection-state="ambiguous"] .dv-port-rect { fill: #adb5bd; stroke: #495057; stroke-dasharray: 3 2; }
 /* Missing key: no component has it, so the port is an empty dotted outline */
 .dv-port:not([data-connection-state]) .dv-port-rect { fill: transparent; stroke: #6c757d; stroke-dasharray: 1 2; }
+.dv-port:not([data-connection-state]) .dv-port-label { fill: #495057; }
 
 /* No-color (patch cable with no colour set) */
 .dv-port.nocolor .dv-port-rect {

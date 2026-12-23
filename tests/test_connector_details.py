@@ -180,10 +180,10 @@ class ArtworkDetailsTests(ArtworkTestCase):
         self.assertIn("No single component", text(fragment))
         self.assertIn("No component found", text(entries[1]))
 
-    def test_each_face_has_a_details_toggle_and_each_connector_its_details(self):
+    def test_the_page_has_one_details_switch_and_each_connector_its_details(self):
         self.activate()
         content = self.tab()
-        self.assertEqual(content.count('data-dv-details-mode aria-pressed="false"'), 2)
+        self.assertEqual(content.count("data-dv-details-mode"), 1)
         self.assertEqual(content.count('<dialog class="dv-details"'), 1)
         referenced = set(re.findall(r'data-dv-details="([^"]+)"', content))
         templates = set(re.findall(r'<template id="(dv-o-[^"]+)"', content))
@@ -213,7 +213,7 @@ class LayoutDetailsTests(ResolverTestBase):
         # A port without a component opens the generic missing details.
         self.assertNotIn("data-dv-details", missing)
         self.assertIn('<template id="dv-details-missing">', content)
-        self.assertEqual(content.count('data-dv-details-mode aria-pressed="false"'), 1)
+        self.assertEqual(content.count("data-dv-details-mode"), 1)
 
     def test_a_css_cell_names_its_component_and_its_state(self):
         Interface.objects.create(device=self.device, name="Gi1", type="1000base-t")

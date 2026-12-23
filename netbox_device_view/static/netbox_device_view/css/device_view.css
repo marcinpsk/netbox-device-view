@@ -8,16 +8,14 @@
 	grid-auto-rows: 20px;
 	grid-gap: 2px;
 	grid-auto-flow: column;
-	margin-bottom: 10px;
 	min-height: 0;
 	min-width: 0;
 	height: 42px;
-	width: 702px;
-	/* A narrow screen scrolls the grid, not the page; 22px is the padding and the border. */
-	max-width: calc(100% - 22px);
-	margin: auto;
-	overflow-x: auto;
-	overflow-y: hidden;
+	/* A wide layout makes the grid wider, so the panel scrolls and no scroll bar covers a row. */
+	width: max-content;
+	min-width: 702px;
+	margin: 0 auto;
+	overflow: hidden;
 }
 
 .deviceview a {
@@ -76,23 +74,59 @@
     margin-top: 5rem;
 }
 
-/* Highlights the panel of the specific virtual chassis member the user
-   navigated to, since a VC device page renders every member's panel
-   stacked together (see issue #24). Uses the theme's primary color
-   variable so it adapts automatically between light and dark mode. */
-.dv-layout.active-device .deviceview {
-	border: 2px solid var(--bs-primary, #0d6efd);
-	box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25);
+/* The options of all panels, above them. */
+.dv-options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.5rem;
+	margin-bottom: 0.75rem;
 }
 
+/* One frame for a face, a schematic and a layout. */
+.dv-panel {
+	border: 1px solid var(--tblr-border-color);
+	border-radius: 0.375rem;
+	overflow: hidden;
+}
+
+.dv-panel-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	min-height: 2.25rem;
+	padding: 0.25rem 0.5rem;
+	border-bottom: 1px solid var(--tblr-border-color);
+}
+
+.dv-panel-title {
+	font-size: 0.75rem;
+	color: var(--tblr-secondary-color);
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+/* A narrow screen scrolls a layout in its panel, not the page. */
+.dv-panel-body {
+	padding: 0.75rem;
+	overflow-x: auto;
+}
+
+/* The member of a virtual chassis that the page is about. */
+.active-device .dv-panel {
+	box-shadow: 0 0 0 2px var(--tblr-primary);
+}
+
+.dv-layout:not(:last-child) {
+	margin-bottom: 1rem;
+}
+
+.dv-layout .dv-panel + .dv-panel,
+.dv-layout template + .dv-panel {
+	margin-top: 0.5rem;
+}
 
 /* Connector details: one dialog per page, filled from the <template> of a connector. */
-.dv-layout-toolbar {
-	display: flex;
-	justify-content: flex-end;
-	margin-bottom: 0.5rem;
-}
-
 .dv-details-on [data-dv-details],
 .dv-details-on .dv-port {
 	cursor: help;
