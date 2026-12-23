@@ -5,7 +5,6 @@ import threading
 from core.models import ObjectChange, ObjectType
 from dcim.models import Device, DeviceType
 from django.conf import settings
-from django.contrib.messages import get_messages
 from django.db import connection
 from django.urls import reverse
 from packaging.version import Version
@@ -150,18 +149,25 @@ class UpdateAfterLockTests(OverrideUpdateTestCase):
     def test_a_page_edit_records_the_current_bindings(self):
         self.assert_records_the_current_bindings(self.page_edit(), 302)
 
-    def test_a_page_edit_stops_when_the_device_type_changes(self):
+    def assert_shows_the_submitted_form(self, response, message):
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'value="eth3"')
+        self.assertContains(response, str(message))
+        self.assertEqual(self.stored_bindings(), REPLACEMENT)
+        self.assertFalse(self.recorded_changes().exists())
+
+    def test_a_page_edit_shows_the_form_again_when_the_device_type_changes(self):
         response = self.write_while_locked(
             self.page_edit(), self.change_the_device_type
         )
 
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            [str(m) for m in get_messages(response.wsgi_request)],
-            [str(SCOPE_TYPE_CHANGED)],
-        )
-        self.assertEqual(self.stored_bindings(), REPLACEMENT)
-        self.assertFalse(self.recorded_changes().exists())
+        self.assert_shows_the_submitted_form(response, SCOPE_TYPE_CHANGED)
+
+    def test_a_page_edit_shows_the_form_again_when_the_device_is_busy(self):
+        with self.busy(self.device):
+            response = self.page_edit()()
+
+        self.assert_shows_the_submitted_form(response, SCOPE_BUSY)
 
     def assert_stops_when_the_device_type_changes(self, request, bulk=False):
         response = self.write_while_locked(request, self.change_the_device_type)
