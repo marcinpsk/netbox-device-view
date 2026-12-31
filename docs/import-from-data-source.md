@@ -146,6 +146,8 @@ If a file has the same layout as the device view, the result is **Unchanged**. T
 
 ## What the import checks
 
+To run these checks on the files of a library before a sync, use the [`device_view_check` command](library-check.md).
+
 - **Content:** YAML layouts must pass the [YAML layout validation](layout-yaml.md#validation), as for a save in the edit form or with the API.
 
     A new device view from a YAML layout gets the **SVG** render mode, and one from a CSS layout gets **CSS**. A YAML layout that replaces a device view keeps its render mode. The exception is a layout with variants and both a front and a rear view: it always gets **SVG**, because the CSS renderer does not show these variants.
