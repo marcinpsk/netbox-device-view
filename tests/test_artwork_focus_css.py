@@ -16,7 +16,12 @@ CSS = (
 # The focusable SVG elements: each shows an outline and its .dv-artwork-focus-ring child or later sibling.
 SVG_CLASSES = ("dv-artwork-connector", "dv-artwork-module-body")
 # The focusable HTML elements: an outline shows in every browser.
-HTML_CLASSES = ("dv-artwork-viewport",)
+HTML_CLASSES = (
+    "dv-artwork-viewport",
+    "dv-artwork-nav-item",
+    "dv-artwork-nav-record",
+    "dv-artwork-crumb",
+)
 _FOCUSED = re.compile(r"\.([\w-]+):focus-visible")
 
 
