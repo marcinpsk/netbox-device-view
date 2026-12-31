@@ -399,6 +399,7 @@ class WithoutArtworkTests(ArtworkApiTestCase):
             (member["representation"], member["reason"], member["artwork"]),
             ("layout", None, None),
         )
+        self.assertTrue(member["panels"])
         self.assertEqual(member["panels"], self.get(url=LAYOUT_URL)["panels"])
 
     def test_a_css_only_layout_is_unavailable(self):
