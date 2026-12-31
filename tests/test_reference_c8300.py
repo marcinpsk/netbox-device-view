@@ -511,15 +511,15 @@ class AgreementTests(NestedTestCase):
         )
         # The hidden optic draws no port, and the API binds no connector to its interface.
         self.assertNotRegex(content, rf"-m{self.optic5.pk}(?!\d)")
+        bound = [
+            (b["object_type"], b["object_id"])
+            for c in artwork_connectors(artwork)
+            for b in c["bindings"]
+        ]
+        port4 = self.interface(self.optic4, "GigabitEthernet0/0/4")
         port5 = self.interface(self.optic5, "GigabitEthernet0/0/5")
-        self.assertNotIn(
-            port5.pk,
-            [
-                b["object_id"]
-                for c in artwork_connectors(artwork)
-                for b in c["bindings"]
-            ],
-        )
+        self.assertIn(("dcim.interface", port4.pk), bound)
+        self.assertNotIn(("dcim.interface", port5.pk), bound)
         # The connector of the hidden interface has no component: a button, not a link.
         gi1 = f"{self.part()}-front-con-gi0-0-1"
         button = self.element(content, gi1).getparent()
