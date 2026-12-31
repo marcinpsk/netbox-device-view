@@ -384,6 +384,8 @@ def _apply(user, pairs, fingerprint, reviewed) -> list[Association]:
         targets = [p.hardware_type.pk for p in pairs if p.scope == spec]
         _lock(spec.model.objects.filter(pk__in=targets))
     _lock(Association.objects.filter(_of_types(p.hardware_type for p in pairs)))
+    # An import locks the digests of its files before the row of its revision, so the activation does too.
+    _lock_files(reviewed.damaged)
     # The catalogue is on main; FOR SHARE keeps a candidate from a delete until the commit.
     candidates = functools.reduce(
         operator.or_, (Q(pk=p.revision.pk, digest=p.revision.digest) for p in pairs)
@@ -410,7 +412,7 @@ def _apply(user, pairs, fingerprint, reviewed) -> list[Association]:
         or reviewed.fingerprint != current_fingerprint
         or reviewed.dependency_types != current.dependency_types
         # A damaged face draws no modules, so a repair can make a blocker.
-        or _repaired(reviewed.damaged)
+        or any(read_faces(revision) is not None for revision in reviewed.damaged)
     ):
         raise _StaleReview
     if (
@@ -424,9 +426,8 @@ def _apply(user, pairs, fingerprint, reviewed) -> list[Association]:
     return [association for association in changed if association is not None]
 
 
-def _repaired(revisions) -> bool:
-    """Return True when the stored artwork of one of ``revisions`` is readable now."""
-    # An import writes a stored file again under the lock of its digest; the lock keeps it until the commit.
+def _lock_files(revisions) -> None:
+    """Lock the digests of the stored files of ``revisions`` until the commit: an import cannot repair them then."""
     for digest in sorted(
         set(
             RevisionFile.objects.filter(revision__in=revisions).values_list(
@@ -435,7 +436,6 @@ def _repaired(revisions) -> bool:
         )
     ):
         lock_digest(digest)
-    return any(read_faces(revision) is not None for revision in revisions)
 
 
 def _bound_lock_waits(aliases) -> None:
