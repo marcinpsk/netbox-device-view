@@ -13,8 +13,8 @@ CSS = (
     Path(__file__).resolve().parents[1]
     / "netbox_device_view/static/netbox_device_view/css/device_view_artwork.css"
 )
-# The focusable SVG elements: each shows an outline and its .dv-artwork-focus-ring child.
-SVG_CLASSES = ("dv-artwork-connector",)
+# The focusable SVG elements: each shows an outline and its .dv-artwork-focus-ring child or later sibling.
+SVG_CLASSES = ("dv-artwork-connector", "dv-artwork-module-body")
 # The focusable HTML elements: an outline shows in every browser.
 HTML_CLASSES = ("dv-artwork-viewport",)
 _FOCUSED = re.compile(r"\.([\w-]+):focus-visible")
@@ -54,8 +54,13 @@ def test_each_focusable_svg_element_shows_its_focus_ring():
     found = dict(rules())
     assert found[".dv-artwork-focus-ring"].get("display") == "none"
     for name in SVG_CLASSES:
-        selector = f".{name}:focus-visible > .dv-artwork-focus-ring"
-        assert found.get(selector, {}).get("display") == "inline", selector
+        assert any(
+            re.fullmatch(
+                rf"\.{name}:focus-visible [>~] \.dv-artwork-focus-ring", selector
+            )
+            and declarations.get("display") == "inline"
+            for selector, declarations in found.items()
+        ), name
 
 
 _STYLES = {
