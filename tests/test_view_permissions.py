@@ -50,7 +50,10 @@ variants:
     elements: [{key: gi-1}, {key: gi-2}, {key: te-1}]
 """
 # The device page panel and the Device View tab start their card with these.
-CARDS = ('<h2 class="card-header">Deviceview', '<div class="card-body htmx-container">')
+CARDS = (
+    '<h2 class="card-header">Device View',
+    '<div class="card-body htmx-container">',
+)
 
 
 class ViewPermissionTests(TestCase):
@@ -341,9 +344,9 @@ class ViewPermissionTests(TestCase):
             self.assertNotIn(hidden, panel)
 
     def test_device_page_panel_names_virtual_chassis_only_when_viewable(self):
-        self.assertIn("Deviceview sw1<", self._device_page_panel())
+        self.assertIn("Device View sw1<", self._device_page_panel())
         grant(self.user, VirtualChassis, "view")
-        self.assertIn("Deviceview vc1<", self._device_page_panel())
+        self.assertIn("Device View vc1<", self._device_page_panel())
 
 
 class FilterFormPermissionTests(TestCase):

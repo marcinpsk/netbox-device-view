@@ -75,12 +75,12 @@ urlpatterns = (
         name="definitionrevision_list",
     ),
     path(
-        "artwork-revisions/import/",
+        "artwork-import/",
         views.ArtworkBundleImportView.as_view(),
         name="definitionrevision_import",
     ),
     path(
-        "artwork-revisions/import-from-source/",
+        "artwork-import/data-source/",
         views.ArtworkSourceImportView.as_view(),
         name="definitionrevision_source_import",
     ),

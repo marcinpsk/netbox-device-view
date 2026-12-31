@@ -53,11 +53,20 @@ from .utils import (
     device_view_context,
     get_stylenames_for_device_type,
     has_device_view,
+    layout_preview,
 )
 
 
 class DeviceViewView(generic.ObjectView):
-    queryset = models.DeviceView.objects
+    queryset = models.DeviceView.objects.select_related("device_type__manufacturer")
+
+    def get_extra_context(self, request, instance):
+        return {
+            "preview": layout_preview(instance),
+            "device_count": Device.objects.restrict(request.user, "view")
+            .filter(device_type=instance.device_type_id)
+            .count(),
+        }
 
 
 class DataSourceImport(ObjectAction):
@@ -344,7 +353,7 @@ class DeviceViewDeleteView(generic.ObjectDeleteView):
 class DeviceDeviceView(generic.ObjectView):
     # The tab needs view permission on the device; artwork needs no permission of its own.
     queryset = Device.objects
-    template_name = "netbox_device_view/deviceview.html"
+    template_name = "netbox_device_view/device_tab.html"
 
     tab = ViewTab(
         label="Device View",
@@ -353,11 +362,7 @@ class DeviceDeviceView(generic.ObjectView):
     )
 
     def get_extra_context(self, request, instance):
-        cable_colors = request.GET.get("cable_colors", "off")
-        context = device_view_context(
-            instance, request.user, cable_colors=cable_colors == "on"
-        )
-        return {**(context or {}), "cable_colors": cable_colors}
+        return device_view_context(instance, request) or {}
 
     def get_object(self, **kwargs):
         return get_object_or_404(
@@ -375,7 +380,7 @@ class BundleImport(ObjectAction):
 class SourceImport(ObjectAction):
     name = "source_import"
     label = _("Import from Data Source")
-    template_name = "netbox_device_view/buttons/artwork_import.html"
+    template_name = "netbox_device_view/buttons/datasource_import.html"
     permissions_required = frozenset({"add"})
 
 

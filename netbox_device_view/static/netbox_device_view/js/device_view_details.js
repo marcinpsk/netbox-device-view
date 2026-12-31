@@ -1,4 +1,4 @@
-// Connector details: the Details toggle, the Space key, or a connector without one component opens the dialog.
+// Connector details: the details switch, the Space key, or a connector without one component opens the dialog.
 (function () {
   if (window.dvDetails) return;
   window.dvDetails = true;
@@ -48,22 +48,21 @@
     }
   }
 
-  document.addEventListener("click", function (event) {
+  document.addEventListener("change", function (event) {
     var toggle = event.target.closest("[data-dv-details-mode]");
-    if (toggle) {
-      var on = toggle.getAttribute("aria-pressed") !== "true";
-      toggle.setAttribute("aria-pressed", String(on));
-      toggle.classList.toggle("active", on);
-      var scope = toggle.closest("[data-dv-details-scope]");
-      scope.classList.toggle("dv-details-on", on);
-      // While the mode is on, a link opens the dialog too.
-      scope.querySelectorAll(CONNECTOR).forEach(function (connector) {
-        if (!link(connector)) return;
-        if (on) connector.setAttribute("aria-haspopup", "dialog");
-        else connector.removeAttribute("aria-haspopup");
-      });
-      return;
-    }
+    if (!toggle) return;
+    var on = toggle.checked;
+    var scope = toggle.closest("[data-dv-details-scope]");
+    scope.classList.toggle("dv-details-on", on);
+    // While the mode is on, a link opens the dialog too.
+    scope.querySelectorAll(CONNECTOR).forEach(function (connector) {
+      if (!link(connector)) return;
+      if (on) connector.setAttribute("aria-haspopup", "dialog");
+      else connector.removeAttribute("aria-haspopup");
+    });
+  });
+
+  document.addEventListener("click", function (event) {
     var box = event.target.closest("dialog.dv-details");
     if (box) {
       // The content fills the dialog, so a click on the dialog itself is on the backdrop.

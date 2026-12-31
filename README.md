@@ -74,7 +74,7 @@ python manage.py collectstatic --no-input
 
 ## Your first layout
 
-Go to *Plugins → Device Views → Add*, select a device type and enter a YAML layout. This one draws a 24-port switch with two rows, odd ports on top:
+Go to *Device Views → Device Views → Add*, select a device type and enter a YAML layout. This one draws a 24-port switch with two rows, odd ports on top:
 
 ```yaml
 version: 1

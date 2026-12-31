@@ -1,0 +1,11 @@
+{% extends 'dcim/device/base.html' %}
+{% block head %}
+{% include 'netbox_device_view/inc/device_view_head.html' %}
+{% endblock %}
+{% block content %}
+<div class="card">
+	<div class="card-body htmx-container">
+		{% include 'netbox_device_view/inc/device_view_panels.html' %}
+	</div>
+</div>
+{% endblock %}
