@@ -28,6 +28,7 @@ from dcim.models import (
 )
 from django.contrib.messages import get_messages
 from django.core.exceptions import ValidationError
+from django.core.files.storage import default_storage
 from django.db import connection, connections, transaction
 from django.db.models import ProtectedError
 from django.db.models.signals import post_save
@@ -45,6 +46,7 @@ from netbox_device_view.models import (
     DefinitionRevision,
     InstancePin,
     RevisionFile,
+    VisualDefinition,
     active_revisions,
 )
 
@@ -477,6 +479,24 @@ class ConcurrentActivationTests(ConcurrentActivationTestCase):
             # Its next row needs the other type lock, which the activation must not hold.
             lock_types([first], "default")
 
+        self.assertEqual(self.finish(*activation).status_code, 302)
+        self.assertActivated()
+
+    def test_an_activation_queues_behind_a_repair_import_without_a_deadlock(self):
+        token = self.token()
+        default_storage.delete(self.newer.files.get(path="front.svg").blob.name)
+        with transaction.atomic():
+            # The import holds the digest locks of its files and waits here, before it locks its revision.
+            VisualDefinition.objects.select_for_update().get(
+                pk=self.newer.definition_id
+            )
+            repair = self.start("import", lambda: self.import_files(NEWER))
+            self.wait_for_a_waiter(repair, backend_pid())
+            activation = self.activate_in_thread(token)
+            self.wait_for_a_waiter(activation, repair[1]["pid"])
+
+        self.assertEqual(self.finish(*repair), self.newer)
+        # The activation composes again with the repaired file.
         self.assertEqual(self.finish(*activation).status_code, 302)
         self.assertActivated()
 
