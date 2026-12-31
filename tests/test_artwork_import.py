@@ -40,6 +40,7 @@ from .artwork_samples import (
 
 IMPORT_URL = "plugins:netbox_device_view:definitionrevision_import"
 LIST_URL = "plugins:netbox_device_view:definitionrevision_list"
+SOURCE_IMPORT_URL = "plugins:netbox_device_view:definitionrevision_source_import"
 API_UPLOAD = "plugins-api:netbox_device_view-api:artwork_bundle_upload"
 API_LIST = "plugins-api:netbox_device_view-api:definitionrevision-list"
 DEVICE_DIR = "artwork/ACME/SW-24"
@@ -605,7 +606,10 @@ class PermissionTests(ArtworkTestCase):
     def test_an_importer_without_view_finds_the_import_in_the_menu(self):
         self.grant(DefinitionRevision, "add")
         self.assertEqual(self.client.get(reverse(IMPORT_URL)).status_code, 200)
-        self.assertContains(self.client.get(reverse("home")), reverse(IMPORT_URL))
+        self.assertEqual(self.client.get(reverse(SOURCE_IMPORT_URL)).status_code, 200)
+        home = self.client.get(reverse("home"))
+        self.assertContains(home, reverse(IMPORT_URL))
+        self.assertContains(home, reverse(SOURCE_IMPORT_URL))
 
     def test_an_importer_without_view_gets_no_revision_links(self):
         self.grant(DefinitionRevision, "add")
