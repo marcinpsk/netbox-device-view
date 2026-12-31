@@ -434,6 +434,7 @@ class LayoutParentTests(CompositionTestCase):
                 response = self.client.get(
                     reverse(LAYOUT_URL, kwargs={"pk": self.device.pk})
                 )
+                self.assertTrue(member["panels"])
                 self.assertEqual(member["panels"], response.json()["panels"])
 
 
