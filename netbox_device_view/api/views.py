@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from contextlib import contextmanager
 
 from dcim.models import Device
 from django.core.exceptions import ValidationError
@@ -7,17 +8,21 @@ from django.http import Http404
 from netbox.api.authentication import TokenPermissions
 from netbox.api.serializers import BulkOperationSerializer
 from netbox.api.viewsets import NetBoxModelViewSet
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.exceptions import MethodNotAllowed
+from rest_framework.fields import get_error_detail
 from rest_framework.generics import RetrieveAPIView
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from utilities.exceptions import AbortRequest
 
 from .. import models
-from ..artwork import importing
+from ..artwork import importing, overrides
 from ..artwork.errors import ArtworkError, Issue
+from ..artwork.type_lock import lock_bulk_writes
 from ..filtersets import (
+    BindingOverrideFilterSet,
     DefinitionRevisionFilterSet,
     DeviceViewFilterSet,
     VisualDefinitionFilterSet,
@@ -26,6 +31,7 @@ from ..forms import ArtworkSourceImportForm
 from .device_artwork import compose_device_artwork
 from .rendered_layout import compose_rendered_layout
 from .serializers import (
+    BindingOverrideSerializer,
     DefinitionRevisionSerializer,
     DeviceViewSerializer,
     VisualDefinitionSerializer,
@@ -145,6 +151,149 @@ class VisualDefinitionViewSet(NetBoxModelViewSet):
         with transaction.atomic(using=router.db_for_write(models.VisualDefinition)):
             models.VisualDefinition.lock(update_data)
             return super().perform_bulk_update(objects, update_data, partial)
+
+
+class _ErrorResponse(Exception):
+    """An error response of a write, raised so that BindingOverride.writing() rolls back."""
+
+    def __init__(self, response):
+        super().__init__(response.status_code)
+        self.response = response
+
+
+# NetBox 4.7.4 and later lock the rows of an update, and report a row that goes before that lock.
+NETBOX_LOCKS_ROWS = hasattr(NetBoxModelViewSet, "lock_objects")
+
+
+class BindingOverrideViewSet(NetBoxModelViewSet):
+    """Each write runs in BindingOverride.writing() and takes the locks of the override writer."""
+
+    queryset = models.BindingOverride.objects.select_related(*models.OVERRIDE_RELATIONS)
+    serializer_class = BindingOverrideSerializer
+    filterset_class = BindingOverrideFilterSet
+
+    def _write(self, handler, request, *args, **kwargs):
+        try:
+            with models.BindingOverride.writing() as using:
+                if isinstance(request.data, list) and not self._queues_job(request):
+                    lock_bulk_writes(using)
+                response = handler(request, *args, **kwargs)
+                # A failed bulk write leaves ChangeDiff rows on main, and NetBox 4.5 its events.
+                if response.status_code >= status.HTTP_400_BAD_REQUEST:
+                    raise _ErrorResponse(response)
+        except _ErrorResponse as rejected:
+            return rejected.response
+        return response
+
+    def _queues_job(self, request):
+        """Return True when NetBox only queues a background job for this request; the job writes."""
+        # NetBox 4.7 adds background API writes; the job runs the request again without the flag.
+        background_requested = getattr(self, "_background_requested", None)
+        return background_requested is not None and background_requested(request)
+
+    def create(self, request, *args, **kwargs):
+        return self._write(super().create, request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        return self._write(super().update, request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        return self._write(super().destroy, request, *args, **kwargs)
+
+    def bulk_update(self, request, *args, **kwargs):
+        return self._write(super().bulk_update, request, *args, **kwargs)
+
+    def bulk_destroy(self, request, *args, **kwargs):
+        return self._write(super().bulk_destroy, request, *args, **kwargs)
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # The message for each row of a bulk update that perform_update must not write.
+        self._refused = {}
+
+    def read_row(self):
+        """Return the row of the URL; an update first rejects a scope that the user cannot view."""
+        row = super().get_object_with_snapshot()
+        if self.action != "destroy":
+            try:
+                overrides.check_scope(self.request.user, row.scope_field, row.scope)
+            except ValidationError as exc:
+                raise serializers.ValidationError(get_error_detail(exc)) from exc
+        return row
+
+    def get_object_with_snapshot(self):
+        # The read after the locks gives the constraints, the writer and the change record the current row.
+        return self.queryset.model.read_locked(self.read_row)
+
+    @contextmanager
+    def lock_objects(self, queryset):
+        """Take no row lock: the type lock comes first in each writer, and it puts the writers in order."""
+        yield
+
+    def perform_bulk_update(self, objects, update_data, partial):
+        update_data = _by_id(update_data)
+        selected = list(objects)
+        if not NETBOX_LOCKS_ROWS and {row.pk for row in selected} != set(update_data):
+            raise AbortRequest(models.OVERRIDE_CHANGED)
+        return super().perform_bulk_update(
+            self._locked_rows(objects, selected), update_data, partial
+        )
+
+    def _locked_rows(self, objects, selected):
+        """Yield each row after its locks, read again; remember why a row must not be written."""
+        # NetBox snapshots each row after it takes it from this iterator, so it snapshots the locked row.
+        model = self.queryset.model
+        using = router.db_for_write(model)
+        for row in selected:
+            refusal, current = self._lock_row(objects, row, using)
+            if refusal is None:
+                yield current
+            else:
+                # The stale row keeps the scope that the request saw, so the refusal reaches perform_update.
+                self._refused[row.pk] = refusal
+                yield row
+
+    def _lock_row(self, objects, row, using):
+        """Return (None, the row read again after its locks), or (the message of the refusal, None)."""
+        try:
+            # A hidden scope gets no lock, so a busy scope stays hidden.
+            overrides.check_scope(self.request.user, row.scope_field, row.scope)
+        except ValidationError as exc:
+            return " ".join(exc.messages), None
+        try:
+            # A failed lock rolls back to the savepoint, and the other rows continue.
+            with transaction.atomic(using=using):
+                [locked] = self.queryset.model.lock_scopes([row], using)
+        except AbortRequest as exc:
+            return exc.message, None
+        current = objects.filter(pk=row.pk).first()
+        if current is None:
+            return models.OVERRIDE_CHANGED, None
+        if current.hardware_type != locked:
+            return models.SCOPE_TYPE_CHANGED, None
+        return None, current
+
+    def perform_update(self, serializer):
+        if (refusal := self._refused.get(serializer.instance.pk)) is not None:
+            raise AbortRequest(refusal)
+        super().perform_update(serializer)
+
+    def get_bulk_destroy_queryset(self):
+        # NetBox reads the locked overrides again with the delete constraints.
+        serializer = BulkOperationSerializer(data=self.request.data, many=True)
+        serializer.is_valid(raise_exception=True)
+        # Read through the delete constraints: a busy scope must not tell apart an id that the caller cannot delete.
+        selected = list(
+            self.get_queryset().filter(
+                pk__in=[o["id"] for o in serializer.validated_data]
+            )
+        )
+        models.BindingOverride.lock_scopes(
+            selected, router.db_for_write(models.BindingOverride)
+        )
+        return (
+            super().get_bulk_destroy_queryset().filter(pk__in=[o.pk for o in selected])
+        )
 
 
 def _error_response(exc: ArtworkError):
