@@ -40,7 +40,7 @@ from netbox_device_view.layout.renderers.svg import (
 
 
 def _render(yaml_text: str) -> str:
-    return render(parse(yaml_text))
+    return render(parse(yaml_text), id_prefix="dv-s1")
 
 
 def _lines(svg: str) -> list[str]:
@@ -536,13 +536,17 @@ variants:
 
     def test_variant_ports_shown_when_variant_active(self):
         # With variant_name passed, merged (base + variant) ports are rendered.
-        svg = render(parse(self.VARIANT_YAML), variant_name="MyModule")
+        svg = render(
+            parse(self.VARIANT_YAML), variant_name="MyModule", id_prefix="dv-s1"
+        )
         assert "gi0-" in svg
         assert "te1-" in svg
 
     def test_variant_active_no_hidden_layers(self):
         # Even with variant_name active, no hidden wrapper groups.
-        svg = render(parse(self.VARIANT_YAML), variant_name="MyModule")
+        svg = render(
+            parse(self.VARIANT_YAML), variant_name="MyModule", id_prefix="dv-s1"
+        )
         assert 'class="dv-base"' not in svg
         assert 'class="dv-variant' not in svg
         assert 'style="display:none"' not in svg
@@ -555,7 +559,7 @@ variants:
             "      - {key: p1, at: {col: 1}}\n      - {key: p1, at: {col: 2}}\n"
             "variants:\n  V:\n    elements: [{key: p2, at: {col: 3}}]\n"
         )
-        svg = render(layout, variant_name=variant_name)
+        svg = render(layout, variant_name=variant_name, id_prefix="dv-s1")
         assert svg.count('class="dv-port-rect"') == (2 if variant_name is None else 3)
 
 
@@ -581,7 +585,7 @@ variants:
         ],
     )
     def test_each_face_renders_its_own_variant(self, models, front, rear):
-        svg = render(parse(self.LAYOUT), module_models=models)
+        svg = render(parse(self.LAYOUT), module_models=models, id_prefix="dv-s1")
         front_svg, rear_svg = svg.split("</svg>")[:2]
         for markup, keys in ((front_svg, front), (rear_svg, rear)):
             assert set(re.findall(r'data-stylename="([^"]+)"', markup)) == keys
@@ -612,7 +616,7 @@ views:
   rear:
     copy_from: front
 """)
-        svg = render_view_svg(layout, face="front")
+        svg = render_view_svg(layout, face="front", id_prefix="dv-s1")
         assert 'data-face="front"' in svg
         assert 'data-face="rear"' not in svg
 
@@ -635,7 +639,7 @@ views:
   rear:
     copy_from: front
 """)
-        svg = render_view_svg(layout, face="rear")
+        svg = render_view_svg(layout, face="rear", id_prefix="dv-s1")
         assert 'data-face="rear"' in svg
         assert 'data-face="front"' not in svg
 
@@ -656,7 +660,7 @@ views:
           count: 4
           pattern: all
 """)
-        svg = render_view_svg(layout, face="rear")
+        svg = render_view_svg(layout, face="rear", id_prefix="dv-s1")
         assert svg == ""
 
 
@@ -782,7 +786,7 @@ class TestYAMLExamplesRenderToSVG:
 
         repo_root = pathlib.Path(__file__).parent.parent
         yaml_text = (repo_root / example_path).read_text()
-        svg = render(parse(yaml_text))
+        svg = render(parse(yaml_text), id_prefix="dv-s1")
         assert "<svg" in svg
         assert "</svg>" in svg
         assert len(svg) > 100  # non-trivial output
@@ -839,7 +843,7 @@ views:
 """
         layout = parse(yaml)
         css = render_css(layout)
-        svg = render(layout)
+        svg = render(layout, id_prefix="dv-s1")
         # All 6 ports should appear in both outputs
         for i in range(1, 7):
             key = f"gi0-{i}"
@@ -867,7 +871,7 @@ class TestHTMLEscaping:
         )
         view = LayoutView(face=Face.FRONT, canvas=canvas, elements=[el])
         layout.views["front"] = view
-        svg = render(layout)
+        svg = render(layout, id_prefix="dv-s1")
         # Raw < > & must NOT appear in attribute values
         assert "<test>" not in svg
         assert '&"' not in svg or "&amp;" in svg or "&#" in svg
@@ -898,7 +902,7 @@ def test_css_classes_of_a_lenient_local_layout_are_escaped():
         "views:\n  front:\n    elements:\n"
         "      - {key: p1, css_classes: ['x\" onmouseover=\"alert(1)']}\n"
     )
-    svg = render(layout)
+    svg = render(layout, id_prefix="dv-s1")
     assert 'onmouseover="alert(1)' not in svg
     assert "x&quot; onmouseover=&quot;alert(1)" in svg
 
@@ -916,7 +920,7 @@ views:
       - {kind: interface, key: lan-1, label: "<LAN>", at: {row: 1, col: 6}, span: {rows: 3, cols: 4}, css_classes: [dv-art-rj45]}
       - {kind: label, key: unknown, label: "fallback", at: {row: 4, col: 1}, span: {rows: 1, cols: 4}, css_classes: [dv-art-unknown]}
 """
-    markup = render(parse(y))
+    markup = render(parse(y), id_prefix="dv-s1")
     tree = ET.fromstring(markup)
     assert "dv-art-rj45" in markup
     assert "&lt;LAN&gt;" in markup
@@ -945,7 +949,9 @@ views:
     elements:
       - {kind: interface, key: lan-1, at: {row: 1, col: 1}, span: {rows: 3, cols: 4}, css_classes: [dv-art-rj45]}
 """)
-    markup = render(layout, cells={"front": {"lan-1": PortCell(dot=True)}})
+    markup = render(
+        layout, cells={"front": {"lan-1": PortCell(dot=True)}}, id_prefix="dv-s1"
+    )
     assert "dv-partial-dot" in markup
     assert markup.index("dv-partial-dot") > markup.index('pointer-events="none"')
 
@@ -996,7 +1002,7 @@ views:
     elements:
       - {{kind: label, key: decoration, label: "<Caption>", at: {{row: 1, col: 1}}, span: {{rows: 3, cols: 4}}, css_classes: [dv-art-{shape}]}}
 """)
-    tree = ET.fromstring(render(layout))
+    tree = ET.fromstring(render(layout, id_prefix="dv-s1"))
     labels = list(tree.iter("{http://www.w3.org/2000/svg}text"))
     assert len(labels) == 1
     assert labels[0].text == "<Caption>"
@@ -1016,7 +1022,7 @@ views:
     elements:
       - {{kind: interface, key: lan-1, label: "LAN", at: {{row: 1, col: 1}}, span: {{rows: {rows}, cols: {cols}}}, css_classes: [dv-art-rj45]}}
 """)
-    root = ET.fromstring(render(layout))
+    root = ET.fromstring(render(layout, id_prefix="dv-s1"))
     ns = {"s": "http://www.w3.org/2000/svg"}
     group = root.find(".//s:g[@data-stylename='lan-1']", ns)
     assert group is not None

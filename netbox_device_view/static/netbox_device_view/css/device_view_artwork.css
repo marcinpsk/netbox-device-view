@@ -98,21 +98,25 @@
     pointer-events: none;
 }
 
-.dv-artwork-module-body {
+.dv-artwork-module-body,
+.dv-artwork-device-body {
     cursor: pointer;
 }
 
-.dv-artwork-module-body rect {
+.dv-artwork-module-body rect,
+.dv-artwork-device-body rect {
     pointer-events: all;
 }
 
-.dv-artwork-module-body:focus-visible {
+.dv-artwork-module-body:focus-visible,
+.dv-artwork-device-body:focus-visible {
     outline: 2px solid var(--bs-primary, #0d6efd);
     outline-offset: 1px;
 }
 
-/* The ring of a module body comes after the module artwork, so the artwork does not cover it. */
-.dv-artwork-module-body:focus-visible ~ .dv-artwork-focus-ring {
+/* The ring of a body comes after the artwork or the parts of the body, so they do not cover it. */
+.dv-artwork-module-body:focus-visible ~ .dv-artwork-focus-ring,
+.dv-artwork-device-body:focus-visible ~ .dv-artwork-focus-ring {
     display: inline;
 }
 
@@ -120,7 +124,7 @@
     stroke: var(--bs-primary, #0d6efd);
 }
 
-/* A module without artwork: a schematic of its components and slots. */
+/* A device or a module without artwork: a schematic of its components and slots. */
 .dv-artwork-schematic rect {
     fill: var(--tblr-bg-surface-secondary);
     stroke: var(--tblr-secondary);

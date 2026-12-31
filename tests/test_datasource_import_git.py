@@ -147,4 +147,4 @@ class GitDataSourceImportTests(TransactionTestCase):
         tab = self.client.get(
             reverse("dcim:device_deviceview", kwargs={"pk": self.device.pk})
         )
-        self.assertTrue(tab.context["use_svg"])
+        self.assertTrue(tab.context["uses_svg"])
